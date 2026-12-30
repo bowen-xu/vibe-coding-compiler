@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { auditWorkspaceCode } from './audit.mjs';
                                                
 import {
@@ -25,9 +34,9 @@ import { toPosixPath } from './workspace.mjs';
                   
                  
                   
+                          
            
               
-                   
                         
                     
 
@@ -45,8 +54,58 @@ export function getLockFilePath(rootDir        )         {
   return join(resolve(rootDir), '.vcc', 'lock.json');
 }
 
-export function getSnapshotCachePath(rootDir        )         {
+export function getSnapshotsRootDir(rootDir        )         {
+  return join(resolve(rootDir), '.vcc', 'cache', 'snapshots');
+}
+
+export function getInvariantsCachePath(rootDir        )         {
+  return join(getSnapshotsRootDir(rootDir), '_invariants.json');
+}
+
+export function getNodeSnapshotPath(rootDir        , specRelPath        )         {
+  const cleanRel = toPosixPath(specRelPath).replace(/^\/+/, '');
+  const root = getSnapshotsRootDir(rootDir);
+  const resolved = resolve(root, `${cleanRel}.json`);
+  const relCheck = toPosixPath(relative(root, resolved));
+  if (relCheck.startsWith('..') || relCheck === '') {
+    throw new Error(`Invalid snapshot path derived from "${specRelPath}".`);
+  }
+  return resolved;
+}
+
+function getLegacyMonolithicCachePath(rootDir        )         {
   return join(resolve(rootDir), '.vcc', 'cache', 'snapshots.json');
+}
+
+function ensureCacheGitignore(rootDir        )       {
+  const cacheDir = join(resolve(rootDir), '.vcc', 'cache');
+  mkdirSync(cacheDir, { recursive: true });
+  const cacheGitignore = join(cacheDir, '.gitignore');
+  if (!existsSync(cacheGitignore)) {
+    writeFileSync(cacheGitignore, '*\n', 'utf8');
+  }
+}
+
+function removeLegacyMonolithicCache(rootDir        )       {
+  const legacyPath = getLegacyMonolithicCachePath(rootDir);
+  if (existsSync(legacyPath)) {
+    rmSync(legacyPath, { force: true });
+  }
+}
+
+function pruneEmptyDirsUpward(startDir        , stopAtDir        )       {
+  const absStop = resolve(stopAtDir);
+  let curr = resolve(startDir);
+  while (curr !== absStop && curr.startsWith(absStop)) {
+    try {
+      const entries = readdirSync(curr);
+      if (entries.length > 0) break;
+      rmSync(curr, { recursive: true, force: true });
+      curr = dirname(curr);
+    } catch {
+      break;
+    }
+  }
 }
 
 export function readVccLock(rootDir        )                                         {
@@ -99,55 +158,109 @@ export function writeVccLock(rootDir        , lock             )         {
   return lockPath;
 }
 
-export function readSnapshotCache(rootDir        )                                               {
-  const cachePath = getSnapshotCachePath(rootDir);
-  if (!existsSync(cachePath)) {
-    return { exists: false, cache: { cacheVersion: '1', invariants: {}, nodes: {} } };
-  }
+export function readInvariantsCache(rootDir        )                         {
+  const invPath = getInvariantsCachePath(rootDir);
+  if (!existsSync(invPath)) return {};
   try {
-    const parsed = JSON.parse(readFileSync(cachePath, 'utf8'))                             ;
-    if (parsed && typeof parsed === 'object' && parsed.nodes && typeof parsed.nodes === 'object') {
-      return {
-        exists: true,
-        cache: {
-          cacheVersion: '1',
-          invariants:
-            parsed.invariants && typeof parsed.invariants === 'object'
-              ? (parsed.invariants                          )
-              : {},
-          nodes: parsed.nodes                                      ,
-        },
-      };
+    const parsed = JSON.parse(readFileSync(invPath, 'utf8'))                           ;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const out                         = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string') out[k] = v;
+      }
+      return out;
     }
   } catch {
-    // ignore corrupted local cache; next vcc lock rebuilds it
+    // ignore corrupted cache
   }
-  return { exists: false, cache: { cacheVersion: '1', invariants: {}, nodes: {} } };
+  return {};
 }
 
-export function writeSnapshotCache(rootDir        , cache                  )         {
-  const cachePath = getSnapshotCachePath(rootDir);
-  const cacheDir = dirname(cachePath);
-  mkdirSync(cacheDir, { recursive: true });
-  const cacheGitignore = join(cacheDir, '.gitignore');
-  if (!existsSync(cacheGitignore)) {
-    writeFileSync(cacheGitignore, '*\n', 'utf8');
+export function writeInvariantsCache(rootDir        , invariants                        )         {
+  ensureCacheGitignore(rootDir);
+  const invPath = getInvariantsCachePath(rootDir);
+  mkdirSync(dirname(invPath), { recursive: true });
+  const sorted                         = {};
+  for (const id of Object.keys(invariants).sort()) {
+    sorted[id] = invariants[id] ;
   }
-  const sortedInvariants                         = {};
-  for (const id of Object.keys(cache.invariants).sort()) {
-    sortedInvariants[id] = cache.invariants[id] ;
+  writeFileSync(invPath, JSON.stringify(sorted, null, 2) + '\n', 'utf8');
+  return invPath;
+}
+
+export function readNodeSnapshot(
+  rootDir        ,
+  specRelPath        ,
+)                                 {
+  let snapPath        ;
+  try {
+    snapPath = getNodeSnapshotPath(rootDir, specRelPath);
+  } catch {
+    return undefined;
   }
-  const sortedNodes                                     = {};
-  for (const id of Object.keys(cache.nodes).sort()) {
-    sortedNodes[id] = cache.nodes[id] ;
+  if (!existsSync(snapPath)) return undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(snapPath, 'utf8'))                      ;
+    if (parsed && typeof parsed === 'object' && typeof parsed.target === 'string') {
+      return parsed;
+    }
+  } catch {
+    // ignore corrupted per-node cache
   }
-  const canonical                   = {
-    cacheVersion: '1',
-    invariants: sortedInvariants,
-    nodes: sortedNodes,
-  };
-  writeFileSync(cachePath, JSON.stringify(canonical, null, 2) + '\n', 'utf8');
-  return cachePath;
+  return undefined;
+}
+
+export function writeNodeSnapshot(
+  rootDir        ,
+  specRelPath        ,
+  snapshot                    ,
+)         {
+  ensureCacheGitignore(rootDir);
+  const snapPath = getNodeSnapshotPath(rootDir, specRelPath);
+  mkdirSync(dirname(snapPath), { recursive: true });
+  writeFileSync(snapPath, JSON.stringify(snapshot, null, 2) + '\n', 'utf8');
+  return snapPath;
+}
+
+function pruneObsoleteSnapshotFiles(rootDir        , keepAbsPaths             )       {
+  const snapshotsRoot = getSnapshotsRootDir(rootDir);
+  if (!existsSync(snapshotsRoot)) return;
+  const invPath = resolve(getInvariantsCachePath(rootDir));
+
+  function walk(dir        )       {
+    let entries          ;
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry);
+      let st;
+      try {
+        st = statSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        walk(full);
+        try {
+          if (readdirSync(full).length === 0) {
+            rmSync(full, { recursive: true, force: true });
+          }
+        } catch {
+          // ignore
+        }
+      } else if (st.isFile() && full.endsWith('.json')) {
+        const absFull = resolve(full);
+        if (absFull !== invPath && !keepAbsPaths.has(absFull)) {
+          rmSync(absFull, { force: true });
+        }
+      }
+    }
+  }
+
+  walk(snapshotsRoot);
 }
 
                                                         
@@ -378,16 +491,14 @@ export function computeWorkspaceStatus(
     const testsChanged = !locked || locked.testsHash !== data.testsHash;
 
     if (!locked) {
+      state = 'NEW';
       if (targetMissing || anyTestMissing) {
-        state = 'NEW';
         reasons.push('Node has not been built or locked yet.');
       } else if (nodeErrors.length > 0) {
-        state = 'DRIFTED';
         reasons.push(
-          `Unlocked files violate ${nodeErrors.length} hard-boundary audit check(s): ${[...new Set(nodeErrors.map((e) => e.code))].join(', ')}.`,
+          `Unlocked node has existing files that fail ${nodeErrors.length} audit check(s): ${[...new Set(nodeErrors.map((e) => e.code))].join(', ')}.`,
         );
       } else {
-        state = 'NEW';
         reasons.push('Target and test files pass audit but have not been sealed in .vcc/lock.json yet.');
       }
     } else if (targetMissing || anyTestMissing) {
@@ -476,9 +587,27 @@ export function computeWorkspaceStatus(
     });
   }
 
+  const activeTargetToNodeId = new Map                ();
+  for (const [id, data] of computedMap.entries()) {
+    activeTargetToNodeId.set(toPosixPath(data.node.target), id);
+  }
+
   const removedLockedNodes = Object.keys(lock.nodes)
     .filter((id) => !computedMap.has(id))
     .sort();
+
+  const removedLockedDetails                            = removedLockedNodes.map((id) => {
+    const entry = lock.nodes[id] ;
+    const targetFile = toPosixPath(entry.targetFile);
+    const claimedByNodeId = activeTargetToNodeId.get(targetFile);
+    return {
+      id,
+      specFile: entry.specFile,
+      targetFile,
+      testFiles: Object.keys(entry.testFiles ?? {}).sort(),
+      ...(claimedByNodeId ? { claimedByNodeId } : {}),
+    };
+  });
 
   const clean =
     counts.NEW === 0 &&
@@ -493,6 +622,7 @@ export function computeWorkspaceStatus(
     counts,
     nodes: statusEntries,
     removedLockedNodes,
+    removedLockedDetails,
     diagnostics: lockDiagnostics,
   };
 }
@@ -586,7 +716,7 @@ export function buildIncrementalSliceContext(
   if (!data) return null;
 
   const { lock } = readVccLock(graph.rootDir);
-  const { cache: snapCache } = readSnapshotCache(graph.rootDir);
+  const prevInvariantsMap = readInvariantsCache(graph.rootDir);
   const currInvariantsMap                         = {};
   for (const inv of Object.values(graph.invariants)) {
     currInvariantsMap[inv.id] = inv.statement;
@@ -599,14 +729,17 @@ export function buildIncrementalSliceContext(
   if (!statusEntry) return null;
 
   const locked = lock.nodes[nodeId];
-  const prevSnap = snapCache.nodes[nodeId];
+  // O(1) read of only this node's mirrored snapshot file (never guesses rename by targetFile)
+  const prevSnap = locked
+    ? readNodeSnapshot(graph.rootDir, locked.specFile)
+    : undefined;
   const absTarget = resolve(graph.rootDir, data.node.target);
   const targetExists = existsSync(absTarget);
   const mode                     = targetExists ? 'patch' : 'create';
 
   const specDelta = computeSpecDelta(
     prevSnap,
-    snapCache.invariants,
+    prevInvariantsMap,
     data.snapshot,
     currInvariantsMap,
     statusEntry.contractChanged,
@@ -616,7 +749,8 @@ export function buildIncrementalSliceContext(
   const upstreamDeltas                             = [];
   for (const uid of statusEntry.changedUpstreams) {
     const upCurr = computedMap.get(uid);
-    const upPrev = snapCache.nodes[uid];
+    const upLocked = lock.nodes[uid];
+    const upPrev = upLocked ? readNodeSnapshot(graph.rootDir, upLocked.specFile) : undefined;
     if (!upCurr) {
       upstreamDeltas.push({
         id: uid,
@@ -627,7 +761,7 @@ export function buildIncrementalSliceContext(
     }
     const upDelta = computeSpecDelta(
       upPrev,
-      snapCache.invariants,
+      prevInvariantsMap,
       upCurr.snapshot,
       currInvariantsMap,
       true,
@@ -761,11 +895,25 @@ export function lockWorkspace(
   }
 
   const { lock } = readVccLock(graph.rootDir);
-  const { cache: snapCache } = readSnapshotCache(graph.rootDir);
+  const invCache = readInvariantsCache(graph.rootDir);
   const lockedNodeIds           = [];
 
   for (const [id, data] of computedMap.entries()) {
     if (targetFilter && !targetFilter.has(id)) continue;
+    const prevEntry = lock.nodes[id];
+    if (prevEntry && prevEntry.specFile !== data.node.relPath) {
+      // Remove stale snapshot at previous path if this node's spec file moved
+      try {
+        const oldSnapPath = getNodeSnapshotPath(graph.rootDir, prevEntry.specFile);
+        if (existsSync(oldSnapPath)) {
+          rmSync(oldSnapPath, { force: true });
+          pruneEmptyDirsUpward(dirname(oldSnapPath), getSnapshotsRootDir(graph.rootDir));
+        }
+      } catch {
+        // ignore invalid legacy path
+      }
+    }
+
     const cleanTestFiles                         = {};
     for (const [rel, hash] of Object.entries(data.testFiles)) {
       if (hash !== null) cleanTestFiles[rel] = hash;
@@ -783,10 +931,12 @@ export function lockWorkspace(
       targetHash: data.targetHash ?? '',
       testFiles: cleanTestFiles,
     };
-    snapCache.nodes[id] = data.snapshot;
+
+    // O(1) write for this node's mirrored snapshot file
+    writeNodeSnapshot(graph.rootDir, data.node.relPath, data.snapshot);
     for (const invId of data.snapshot.invariantIds) {
       const inv = graph.invariants[invId];
-      if (inv) snapCache.invariants[invId] = inv.statement;
+      if (inv) invCache[invId] = inv.statement;
     }
     lockedNodeIds.push(id);
   }
@@ -796,22 +946,31 @@ export function lockWorkspace(
     for (const existingId of Object.keys(lock.nodes)) {
       if (!computedMap.has(existingId)) {
         delete lock.nodes[existingId];
-        delete snapCache.nodes[existingId];
         prunedNodeIds.push(existingId);
       }
     }
-    // Prune unused invariants from local snapshot cache
-    const referencedInvIds = new Set        ();
-    for (const snap of Object.values(snapCache.nodes)) {
-      for (const invId of snap.invariantIds ?? []) referencedInvIds.add(invId);
+    const keepSnapAbsPaths = new Set        ();
+    const activeInvIds = new Set        ();
+    for (const [id, entry] of Object.entries(lock.nodes)) {
+      try {
+        keepSnapAbsPaths.add(resolve(getNodeSnapshotPath(graph.rootDir, entry.specFile)));
+      } catch {
+        // ignore
+      }
+      const data = computedMap.get(id);
+      if (data) {
+        for (const invId of data.snapshot.invariantIds) activeInvIds.add(invId);
+      }
     }
-    for (const invId of Object.keys(snapCache.invariants)) {
-      if (!referencedInvIds.has(invId)) delete snapCache.invariants[invId];
+    pruneObsoleteSnapshotFiles(graph.rootDir, keepSnapAbsPaths);
+    for (const invId of Object.keys(invCache)) {
+      if (!activeInvIds.has(invId)) delete invCache[invId];
     }
   }
 
+  removeLegacyMonolithicCache(graph.rootDir);
+  writeInvariantsCache(graph.rootDir, invCache);
   writeVccLock(graph.rootDir, lock);
-  writeSnapshotCache(graph.rootDir, snapCache);
   return {
     ok: true,
     lockFile: lockFileRel,
@@ -819,4 +978,76 @@ export function lockWorkspace(
     prunedNodeIds: prunedNodeIds.sort(),
     diagnostics: [],
   };
+}
+
+/**
+ * Explicitly migrates .vcc/lock.json keys and mirrored snapshot files after a user-invoked
+ * `vcc rename`. Never overwrites coreSpecHash/contractHash so any real contract or signature
+ * change (such as a renamed data-structure type name) still marks downstream callers dirty.
+ */
+export function migrateLockAfterRename(
+  rootDir        ,
+  renamedGraph          ,
+  idMap                             ,
+  relPathMap                             ,
+)          {
+  const { exists, lock } = readVccLock(rootDir);
+  if (!exists) return false;
+
+  const computedAfter = computeAllNodeLockData(renamedGraph);
+  const nextNodes                                  = {};
+  let changed = false;
+
+  for (const [oldId, entry] of Object.entries(lock.nodes)) {
+    const newId = idMap.get(oldId) ?? oldId;
+    const newModuleId = idMap.get(entry.moduleId) ?? entry.moduleId;
+    const newSpecFile = relPathMap.get(entry.specFile) ?? entry.specFile;
+
+    const nextUpstreams                         = {};
+    for (const [upOldId, hash] of Object.entries(entry.upstreamContractHashes ?? {})) {
+      const upNewId = idMap.get(upOldId) ?? upOldId;
+      nextUpstreams[upNewId] = hash;
+      if (upNewId !== upOldId) changed = true;
+    }
+
+    if (newId !== oldId || newModuleId !== entry.moduleId || newSpecFile !== entry.specFile) {
+      changed = true;
+    }
+
+    // Move mirrored snapshot file if the spec path changed
+    if (newSpecFile !== entry.specFile) {
+      try {
+        const oldSnap = getNodeSnapshotPath(rootDir, entry.specFile);
+        const newSnap = getNodeSnapshotPath(rootDir, newSpecFile);
+        if (existsSync(oldSnap) && oldSnap !== newSnap) {
+          mkdirSync(dirname(newSnap), { recursive: true });
+          renameSync(oldSnap, newSnap);
+          pruneEmptyDirsUpward(dirname(oldSnap), getSnapshotsRootDir(rootDir));
+        }
+      } catch {
+        // ignore snapshot move errors; next lock will regenerate it
+      }
+    }
+
+    // If only frontmatter id/path changed (coreSpecHash unchanged), sync specHash so node stays CLEAN
+    const afterData = computedAfter.get(newId);
+    const syncedSpecHash =
+      afterData && afterData.coreSpecHash === entry.coreSpecHash
+        ? afterData.specHash
+        : entry.specHash;
+
+    nextNodes[newId] = {
+      ...entry,
+      moduleId: newModuleId,
+      specFile: newSpecFile,
+      specHash: syncedSpecHash,
+      upstreamContractHashes: nextUpstreams,
+    };
+  }
+
+  if (changed) {
+    removeLegacyMonolithicCache(rootDir);
+    writeVccLock(rootDir, { lockVersion: '1', nodes: nextNodes });
+  }
+  return changed;
 }

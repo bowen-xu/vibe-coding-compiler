@@ -291,8 +291,11 @@ export async function runCli(argv          )                  {
         const reasonSuffix = n.reasons.length > 0 ? ` — ${n.reasons.join(' ')}` : '';
         console.log(`  [${n.state}] ${n.kind === 'data-structure' ? '#' : '@'}${n.id} (${n.targetFile})${reasonSuffix}`);
       }
-      for (const removed of status.removedLockedNodes) {
-        console.log(`  [REMOVED_IN_SPEC] ${removed}`);
+      for (const removed of status.removedLockedDetails) {
+        const extra           = [`target: ${removed.targetFile}`];
+        if (removed.testFiles.length > 0) extra.push(`tests: ${removed.testFiles.join(', ')}`);
+        if (removed.claimedByNodeId) extra.push(`now targeted by ${removed.claimedByNodeId}`);
+        console.log(`  [REMOVED_IN_SPEC] ${removed.id} (${extra.join('; ')})`);
       }
     }
     return result.ok ? 0 : 1;

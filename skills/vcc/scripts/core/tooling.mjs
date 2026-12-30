@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join, relative, resolve } from 'node:path';
 import { checkVccGraph } from './checker.mjs';
 import { buildVccGraph, slugToPascalCase } from './graph.mjs';
+import { migrateLockAfterRename } from './lock.mjs';
 import { extractReferencedTypeNames } from './type-refs.mjs';
 import {
   discoverSpecFiles,
@@ -561,6 +562,13 @@ export function renameWorkspaceNode(
   const reLoaded = loadWorkspaceSpecs(absRoot);
   const reGraph = buildVccGraph(absRoot, reLoaded.specs, reLoaded.diagnostics);
   const reDiags = checkVccGraph(reGraph);
+
+  const relPathMap = new Map                ();
+  for (const [oldAbs, newAbs] of pathMap.entries()) {
+    relPathMap.set(toPosixPath(relative(absRoot, oldAbs)), toPosixPath(relative(absRoot, newAbs)));
+  }
+  migrateLockAfterRename(absRoot, reGraph, idMap, relPathMap);
+
   return {
     ok: reDiags.every((d) => d.severity !== 'error'),
     dryRun: false,

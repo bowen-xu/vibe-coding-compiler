@@ -612,6 +612,14 @@ export interface NodeStatusEntry {
   changedUpstreams: string[];
 }
 
+export interface RemovedLockedNodeDetail {
+  id: string;
+  specFile: string;
+  targetFile: string;
+  testFiles: string[];
+  claimedByNodeId?: string;
+}
+
 export interface WorkspaceStatusReport {
   lockExists: boolean;
   lockFile: string;
@@ -619,6 +627,7 @@ export interface WorkspaceStatusReport {
   counts: Record<NodeBuildState, number>;
   nodes: NodeStatusEntry[];
   removedLockedNodes: string[];
+  removedLockedDetails: RemovedLockedNodeDetail[];
   diagnostics: Diagnostic[];
 }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,6 +10,7 @@ import {
   computeWorkspaceStatus,
   getWriteFence,
   lockWorkspace,
+  renameWorkspaceNode,
   sliceAlgorithmContext,
 } from '../src/core/index.ts';
 
@@ -186,10 +187,17 @@ test('incremental lifecycle: NEW -> lock -> CLEAN -> NOTES_ONLY -> Steps-only SP
     assert.equal(compiled.status?.counts.NEW, 3);
     assert.equal(computeCompilationPlan(compiled.graph, { dirtyOnly: true }).levels.length, 2);
 
-    // 2. Lock workspace -> slim .vcc/lock.json (no snapshots!) + local .vcc/cache/snapshots.json
+    // Seed a legacy monolithic .vcc/cache/snapshots.json to verify vcc lock automatically removes it
+    mkdirSync(join(dir, '.vcc', 'cache'), { recursive: true });
+    const legacyCachePath = join(dir, '.vcc', 'cache', 'snapshots.json');
+    writeFileSync(legacyCachePath, '{"legacy":true}\n');
+
+    // 2. Lock workspace -> slim .vcc/lock.json (no snapshots!) + per-file mirrored .vcc/cache/snapshots/
     const locked = lockWorkspace(compiled.graph, { specDiagnostics: compiled.diagnostics });
     assert.equal(locked.ok, true);
     assert.equal(locked.lockedNodeIds.length, 3);
+    assert.equal(existsSync(legacyCachePath), false, 'legacy monolithic snapshots.json must be removed');
+    assert.equal(existsSync(join(dir, '.vcc', 'cache', '.gitignore')), true);
 
     const rawLock = JSON.parse(readFileSync(join(dir, '.vcc', 'lock.json'), 'utf8')) as {
       nodes: Record<string, Record<string, unknown>>;
@@ -198,11 +206,24 @@ test('incremental lifecycle: NEW -> lock -> CLEAN -> NOTES_ONLY -> Steps-only SP
     for (const entry of Object.values(rawLock.nodes)) {
       assert.equal('snapshot' in entry, false, 'lock.json must stay slim and exclude snapshots');
     }
-    const rawCache = JSON.parse(
-      readFileSync(join(dir, '.vcc', 'cache', 'snapshots.json'), 'utf8'),
-    ) as { cacheVersion: string; invariants: Record<string, string>; nodes: Record<string, unknown> };
-    assert.equal(rawCache.cacheVersion, '1');
-    assert.equal(Object.keys(rawCache.nodes).length, 3);
+
+    // Mirrored per-file snapshot paths + deduplicated _invariants.json
+    assert.equal(
+      existsSync(join(dir, '.vcc', 'cache', 'snapshots', '_invariants.json')),
+      true,
+    );
+    assert.equal(
+      existsSync(join(dir, '.vcc', 'cache', 'snapshots', 'gnd', 'core', '#item.gnd.json')),
+      true,
+    );
+    assert.equal(
+      existsSync(join(dir, '.vcc', 'cache', 'snapshots', 'gnd', 'core', '@normalize-id.gnd.json')),
+      true,
+    );
+    assert.equal(
+      existsSync(join(dir, '.vcc', 'cache', 'snapshots', 'gnd', 'core', '@format-item.gnd.json')),
+      true,
+    );
 
     compiled = compileWorkspace(dir, { audit: true });
     assert.equal(compiled.diagnostics.length, 0);
@@ -422,6 +443,92 @@ test('incremental stepsDiff uses order-preserving LCS diff and detects swapped s
     );
     assert.ok(slice.incremental.specDelta.stepsDiff.some((l) => l.startsWith('- ')));
     assert.ok(slice.incremental.specDelta.stepsDiff.some((l) => l.startsWith('+ ')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('manual delete+create to same target stays NEW (never guesses rename) while explicit vcc rename migrates lock and mirrored snapshot', () => {
+  const dir = createSampleWorkspace();
+  try {
+    let compiled = compileWorkspace(dir);
+    assert.equal(lockWorkspace(compiled.graph, { specDiagnostics: compiled.diagnostics }).ok, true);
+
+    // 1. Explicit vcc rename on leaf caller (@format-item -> @render-item) migrates lock key and snapshot file cleanly
+    const renameReport = renameWorkspaceNode(dir, 'app/core/format-item', 'app/core/render-item');
+    assert.equal(renameReport.ok, true, JSON.stringify(renameReport.diagnostics));
+    assert.equal(
+      existsSync(join(dir, '.vcc', 'cache', 'snapshots', 'gnd', 'core', '@format-item.gnd.json')),
+      false,
+    );
+    assert.equal(
+      existsSync(join(dir, '.vcc', 'cache', 'snapshots', 'gnd', 'core', '@render-item.gnd.json')),
+      true,
+    );
+    compiled = compileWorkspace(dir, { audit: true });
+    assert.equal(compiled.status?.counts.CLEAN, 3);
+    assert.equal(compiled.status?.removedLockedNodes.length, 0);
+
+    // 2. Manual delete of @render-item.gnd + create brand-new @brand-new.gnd pointing to the SAME target src/core/format-item:
+    //    MUST NOT guess rename! New node stays NEW (dirty, testsReadOnly: false) and removedLockedDetails surfaces old target + claimedByNodeId.
+    rmSync(join(dir, 'gnd', 'core', '@render-item.gnd'));
+    writeFileSync(
+      join(dir, 'gnd', 'core', 'module.gnd'),
+      `---
+kind: module
+id: app/core
+target: src/core/
+---
+## Responsibility
+Core data structures and pure algorithms.
+## Grounding
+- DataStructures:
+  - \`export\` [Item](./#item.gnd): Item record.
+- Algorithms:
+  - \`internal\` [normalize-id](./@normalize-id.gnd): Trims and lowercases an item ID.
+  - \`export\` [brand-new](./@brand-new.gnd): Completely different algorithm reusing the same file path.
+`,
+    );
+    writeFileSync(
+      join(dir, 'gnd', 'core', '@brand-new.gnd'),
+      `---
+kind: algorithm
+id: app/core/brand-new
+module: app/core
+target: src/core/format-item
+---
+## Description
+Computes uppercase label length instead of formatting.
+## Signature
+- Input: \`item: Item\`
+- Output: \`Int\`
+- Effects: None.
+## Examples
+- Input: \`{ id: "X1", label: "Box" }\`
+- Output: \`3\`
+## Steps
+1. Return length of \`item.label\`.
+## TestSuites
+### Suite: \`unit\` -> \`tests/format-item\`
+- \`[TC-NEW-01]\` Returns length: { id: "X1", label: "Box" } -> 3
+`,
+    );
+
+    compiled = compileWorkspace(dir, { audit: true });
+    const status = compiled.status!;
+    const newNode = status.nodes.find((n) => n.id === 'app/core/brand-new');
+    assert.equal(newNode?.state, 'NEW');
+    assert.equal(newNode?.dirty, true);
+    assert.equal(status.removedLockedDetails.length, 1);
+    assert.equal(status.removedLockedDetails[0]?.id, 'app/core/render-item');
+    assert.equal(status.removedLockedDetails[0]?.targetFile, 'src/core/format-item.ts');
+    assert.equal(status.removedLockedDetails[0]?.claimedByNodeId, 'app/core/brand-new');
+
+    const newSlice = sliceAlgorithmContext(compiled.graph, 'app/core/brand-new', {
+      incremental: true,
+    });
+    assert.ok(newSlice?.incremental);
+    assert.equal(newSlice.incremental.testPolicy.testsReadOnly, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

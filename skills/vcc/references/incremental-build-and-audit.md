@@ -29,7 +29,7 @@ VCC resolves all three constraints through a **language-agnostic Hard-Boundary, 
 
 VCC separates committed build state from local diff snapshots:
 - **`.vcc/lock.json` (Committed to Git)**: Stores **only** deterministic paths and hashes (~12 lines per node, zero duplicated `.gnd` prose) so incremental build status (`vcc status`, `vcc plan --dirty`) and `testsReadOnly` isolation persist cleanly across branches, teammates, CI, and fresh agent sessions with minimal diff noise.
-- **`.vcc/cache/snapshots.json` (Gitignored Local Cache)**: Written automatically alongside `vcc lock` with a top-level deduplicated `invariants` table. Powers exact field- and line-level `specDelta` / `upstreamDeltas` during `vcc slice --incremental` even across multiple uncommitted `.gnd` edits between Git commits. If absent (e.g., fresh clone), `vcc status`, `vcc plan --dirty`, and `vcc slice --incremental` continue working cleanly and the next `vcc lock` repopulates it.
+- **`.vcc/cache/snapshots/` (Gitignored Per-File Mirrored Snapshot Cache)**: Mirrors the workspace `.gnd` directory structure 1:1 (`.vcc/cache/snapshots/<specFile>.json` plus a single deduplicated `_invariants.json`), auto-creating `.vcc/cache/.gitignore`. Provides **`O(1)` per-node reads and writes** for large repositories, powers exact field- and line-level `specDelta` / `upstreamDeltas` across multiple uncommitted `.gnd` edits between Git commits, and automatically cleans up any legacy monolithic `.vcc/cache/snapshots.json`. If absent (e.g., fresh clone), `vcc status`, `vcc plan --dirty`, and `vcc slice --incremental` continue working cleanly and the next `vcc lock` repopulates it.
 
 ### 2.2 Lockfile Schema (`.vcc/lock.json`)
 
@@ -71,7 +71,7 @@ Each hash captures a distinct semantic boundary so VCC only invalidates what gen
 | `testsHash` | Normalized `## TestSuites` (`suite.name`, `suite.target`, and `[TC-xxx]` IDs/titles/descriptions) | Determines whether test files may be edited or must be locked **read-only** (`testsReadOnly: true`). |
 | `upstreamContractHashes` | Map of `<dependency-node-id> -> contractHash` for direct `USES` and `CALLS` targets | Pinpoints exactly which upstream dependency contract changed since the last verified build. |
 | `targetHash` / `testFiles` | SHA-256 prefix of normalized target and test file contents on disk | Detects manual code edits or out-of-band drift. |
-| `.vcc/cache/snapshots.json` | Gitignored local snapshot cache (with deduplicated top-level `invariants`) | Enables exact field- and line-level `specDelta` generation during incremental `vcc slice` **across multiple uncommitted edits between Git commits**. |
+| `.vcc/cache/snapshots/<specFile>.json` + `_invariants.json` | Gitignored per-file mirrored snapshot cache (with deduplicated `_invariants.json`) | Enables `O(1)` per-node snapshot reads/writes and exact field- and line-level `specDelta` generation during incremental `vcc slice` **across multiple uncommitted edits between Git commits**. |
 
 ---
 
@@ -102,7 +102,7 @@ During incremental compilation, regenerating a file from scratch wastes tokens a
 
 1. **`mode`**: `"create"` (target file does not exist yet) or `"patch"` (surgical update to existing implementation).
 2. **`status` & `reasons`**: Exact status (`SPEC_CHANGED`, `UPSTREAM_CHANGED`, `DRIFTED`, etc.) and human/agent-readable change reasons.
-3. **`specDelta`** *(computed deterministically against `.vcc/cache/snapshots.json` when present)*:
+3. **`specDelta`** *(computed deterministically against `.vcc/cache/snapshots/<specFile>.json` when present)*:
    - `contractChanged`, `stepsChanged`, `testsChanged`, `invariantsChanged`, `examplesChanged` booleans.
    - `signatureChanges` / `fieldsAdded` / `fieldsRemoved` / `fieldsModified`.
    - `invariantsAdded` / `invariantsRemoved`.
@@ -144,4 +144,4 @@ The following per-language adapter capabilities are recorded here as future opt-
 | `vcc slice <node-id> [--root dir] [--incremental] [--json]` | Emit minimal subgraph context + incremental `specDelta`, `upstreamDeltas`, `existingTarget`, and `testPolicy` (`testsReadOnly` write fence). |
 | `vcc fence <node-id> [--root dir] [--incremental] [--json]` | Output active writable file allowlist (omits existing unchanged test files under `--incremental`). |
 | `vcc audit [root] [--root dir] [--test-results file] [--json]` | Validate specs + audit target existence, `maxLines`, imports, 1:1 `[TC-xxx]`, and lockfile drift warnings. |
-| `vcc lock [node-id...] [--root dir] [--json]` | Verify zero audit errors, seal slim hashes into `.vcc/lock.json`, and refresh `.vcc/cache/snapshots.json`. |
+| `vcc lock [node-id...] [--root dir] [--json]` | Verify zero audit errors, seal slim hashes into `.vcc/lock.json`, and refresh mirrored `.vcc/cache/snapshots/` files. |
