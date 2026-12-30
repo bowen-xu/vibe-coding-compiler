@@ -16,6 +16,217 @@ function isIgnoredRelPath(relPath: string): boolean {
   return relPath.split('/').some((seg) => IGNORED_DIRS.has(seg));
 }
 
+export interface SimpleFieldLike {
+  name: string;
+  typeExpr: string;
+  description: string;
+}
+
+export interface SignatureLike {
+  visibility?: string;
+  language?: string;
+  signature?: {
+    input: string;
+    output: string;
+    effects: string;
+  };
+}
+
+export function diffFieldLists(
+  beforeFields: readonly SimpleFieldLike[],
+  afterFields: readonly SimpleFieldLike[],
+): { added: string[]; removed: string[]; modified: string[] } {
+  const baseMap = new Map(beforeFields.map((f) => [f.name, f]));
+  const currMap = new Map(afterFields.map((f) => [f.name, f]));
+  const added = [...currMap.keys()].filter((k) => !baseMap.has(k)).sort();
+  const removed = [...baseMap.keys()].filter((k) => !currMap.has(k)).sort();
+  const modified = [...currMap.keys()]
+    .filter((k) => {
+      const bf = baseMap.get(k);
+      const cf = currMap.get(k);
+      return Boolean(bf && cf && (bf.typeExpr !== cf.typeExpr || bf.description !== cf.description));
+    })
+    .sort();
+  return { added, removed, modified };
+}
+
+export function diffSignatureDetails(before: SignatureLike, after: SignatureLike): string[] {
+  const changes: string[] = [];
+  if (before.visibility !== undefined && after.visibility !== undefined && before.visibility !== after.visibility) {
+    changes.push(`visibility: ${before.visibility} -> ${after.visibility}`);
+  }
+  if (before.language !== undefined && after.language !== undefined && before.language !== after.language) {
+    changes.push(`language: ${before.language} -> ${after.language}`);
+  }
+  if (before.signature || after.signature) {
+    if ((before.signature?.input ?? '') !== (after.signature?.input ?? '')) {
+      changes.push(`Input: ${before.signature?.input || '(none)'} -> ${after.signature?.input || '(none)'}`);
+    }
+    if ((before.signature?.output ?? '') !== (after.signature?.output ?? '')) {
+      changes.push(`Output: ${before.signature?.output || '(none)'} -> ${after.signature?.output || '(none)'}`);
+    }
+    if ((before.signature?.effects ?? '') !== (after.signature?.effects ?? '')) {
+      changes.push(`Effects: ${before.signature?.effects || '(none)'} -> ${after.signature?.effects || '(none)'}`);
+    }
+  }
+  return changes;
+}
+
+export function diffInvariantMaps(
+  beforeMap: ReadonlyMap<string, string>,
+  afterMap: ReadonlyMap<string, string>,
+): {
+  added: string[];
+  removed: string[];
+  modified: Array<{ id: string; before: string; after: string }>;
+} {
+  const added = [...afterMap.keys()].filter((id) => !beforeMap.has(id)).sort();
+  const removed = [...beforeMap.keys()].filter((id) => !afterMap.has(id)).sort();
+  const modified = [...afterMap.keys()]
+    .filter((id) => beforeMap.has(id) && beforeMap.get(id) !== afterMap.get(id))
+    .sort()
+    .map((id) => ({
+      id,
+      before: beforeMap.get(id)!,
+      after: afterMap.get(id)!,
+    }));
+  return { added, removed, modified };
+}
+
+export function diffTestCaseMaps(
+  beforeMap: ReadonlyMap<string, string>,
+  afterMap: ReadonlyMap<string, string>,
+): { added: string[]; removed: string[]; modified: string[] } {
+  const added = [...afterMap.keys()].filter((id) => !beforeMap.has(id)).sort();
+  const removed = [...beforeMap.keys()].filter((id) => !afterMap.has(id)).sort();
+  const modified = [...afterMap.keys()]
+    .filter((id) => beforeMap.has(id) && beforeMap.get(id) !== afterMap.get(id))
+    .sort();
+  return { added, removed, modified };
+}
+
+/**
+ * Order-preserving LCS line diff with 1 line of surrounding context around changed hunks.
+ * Accurately detects line reorderings (not just set additions/removals).
+ */
+export function diffOrderedLines(
+  beforeText: string,
+  afterText: string,
+  maxLines = 60,
+): string[] {
+  const norm = (text: string): string[] =>
+    text
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trimEnd());
+
+  const a = norm(beforeText);
+  const b = norm(afterText);
+  if (a.length === b.length && a.every((line, idx) => line === b[idx])) {
+    return [];
+  }
+
+  // Trim identical leading and trailing lines to keep DP small
+  let prefix = 0;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) {
+    prefix += 1;
+  }
+  let suffix = 0;
+  while (
+    suffix < a.length - prefix &&
+    suffix < b.length - prefix &&
+    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+
+  const aMid = a.slice(prefix, a.length - suffix);
+  const bMid = b.slice(prefix, b.length - suffix);
+
+  const ops: Array<{ op: ' ' | '-' | '+'; line: string }> = [];
+  if (prefix > 0) {
+    ops.push({ op: ' ', line: a[prefix - 1]! });
+  }
+
+  const m = aMid.length;
+  const n = bMid.length;
+  if (m * n <= 250_000) {
+    const stride = n + 1;
+    const dp = new Int32Array((m + 1) * stride);
+    for (let i = m - 1; i >= 0; i -= 1) {
+      for (let j = n - 1; j >= 0; j -= 1) {
+        if (aMid[i] === bMid[j]) {
+          dp[i * stride + j] = dp[(i + 1) * stride + (j + 1)]! + 1;
+        } else {
+          const down = dp[(i + 1) * stride + j]!;
+          const right = dp[i * stride + (j + 1)]!;
+          dp[i * stride + j] = down >= right ? down : right;
+        }
+      }
+    }
+
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (aMid[i] === bMid[j]) {
+        ops.push({ op: ' ', line: aMid[i]! });
+        i += 1;
+        j += 1;
+      } else if (dp[(i + 1) * stride + j]! >= dp[i * stride + (j + 1)]!) {
+        ops.push({ op: '-', line: aMid[i]! });
+        i += 1;
+      } else {
+        ops.push({ op: '+', line: bMid[j]! });
+        j += 1;
+      }
+    }
+    while (i < m) {
+      ops.push({ op: '-', line: aMid[i]! });
+      i += 1;
+    }
+    while (j < n) {
+      ops.push({ op: '+', line: bMid[j]! });
+      j += 1;
+    }
+  } else {
+    // Safety fallback for unusually large inputs
+    for (const line of aMid) ops.push({ op: '-', line });
+    for (const line of bMid) ops.push({ op: '+', line });
+  }
+
+  if (suffix > 0) {
+    ops.push({ op: ' ', line: a[a.length - suffix]! });
+  }
+
+  // Emit changed lines + 1 line of adjacent context
+  const include = new Array<boolean>(ops.length).fill(false);
+  for (let idx = 0; idx < ops.length; idx += 1) {
+    if (ops[idx]!.op !== ' ') {
+      include[idx] = true;
+      if (idx > 0) include[idx - 1] = true;
+      if (idx + 1 < ops.length) include[idx + 1] = true;
+    }
+  }
+
+  const out: string[] = [];
+  let skipping = false;
+  for (let idx = 0; idx < ops.length; idx += 1) {
+    if (!include[idx]) {
+      skipping = true;
+      continue;
+    }
+    if (skipping && out.length > 0) {
+      out.push('...');
+    }
+    skipping = false;
+    const item = ops[idx]!;
+    out.push(item.op === ' ' ? `  ${item.line}` : `${item.op} ${item.line}`);
+    if (out.length >= maxLines) break;
+  }
+
+  return out;
+}
+
 export function loadBaselineGraphFromGit(rootDir: string, gitRef: string): VccGraph {
   const absRoot = resolve(rootDir);
   const realAbsRoot = realpathSync(absRoot);
@@ -230,17 +441,10 @@ export function diffGraphs(
     }
     if ((b.notes ?? '') !== (c.notes ?? '')) changes.push('notes');
 
-    const baseFields = new Map(b.fields.map((f) => [f.name, f]));
-    const currFields = new Map(c.fields.map((f) => [f.name, f]));
-    const fieldsAdded = [...currFields.keys()].filter((k) => !baseFields.has(k)).sort();
-    const fieldsRemoved = [...baseFields.keys()].filter((k) => !currFields.has(k)).sort();
-    const fieldsModified = [...currFields.keys()]
-      .filter((k) => {
-        const bf = baseFields.get(k);
-        const cf = currFields.get(k);
-        return Boolean(bf && cf && (bf.typeExpr !== cf.typeExpr || bf.description !== cf.description));
-      })
-      .sort();
+    const { added: fieldsAdded, removed: fieldsRemoved, modified: fieldsModified } = diffFieldLists(
+      b.fields,
+      c.fields,
+    );
 
     if (fieldsAdded.length > 0 || fieldsRemoved.length > 0 || fieldsModified.length > 0) {
       changes.push('fields');
@@ -362,35 +566,30 @@ export function diffGraphs(
   }
 
   // Invariants
-  const baseInvIds = new Set(Object.keys(base.invariants));
-  const currInvIds = new Set(Object.keys(current.invariants));
+  const baseInvMap = new Map(
+    Object.values(base.invariants).map((inv) => [inv.id, inv.statement]),
+  );
+  const currInvMap = new Map(
+    Object.values(current.invariants).map((inv) => [inv.id, inv.statement]),
+  );
+  const invDiff = diffInvariantMaps(baseInvMap, currInvMap);
 
-  const addedInvs = [...currInvIds]
-    .filter((id) => !baseInvIds.has(id))
-    .sort()
-    .map((id) => ({
-      id,
-      ownerId: current.invariants[id]!.ownerId,
-      statement: current.invariants[id]!.statement,
-    }));
-  const removedInvs = [...baseInvIds]
-    .filter((id) => !currInvIds.has(id))
-    .sort()
-    .map((id) => ({
-      id,
-      ownerId: base.invariants[id]!.ownerId,
-      statement: base.invariants[id]!.statement,
-    }));
-  const modifiedInvs = [...currInvIds]
-    .filter((id) => baseInvIds.has(id))
-    .sort()
-    .filter((id) => base.invariants[id]!.statement !== current.invariants[id]!.statement)
-    .map((id) => ({
-      id,
-      ownerId: current.invariants[id]!.ownerId,
-      before: base.invariants[id]!.statement,
-      after: current.invariants[id]!.statement,
-    }));
+  const addedInvs = invDiff.added.map((id) => ({
+    id,
+    ownerId: current.invariants[id]!.ownerId,
+    statement: current.invariants[id]!.statement,
+  }));
+  const removedInvs = invDiff.removed.map((id) => ({
+    id,
+    ownerId: base.invariants[id]!.ownerId,
+    statement: base.invariants[id]!.statement,
+  }));
+  const modifiedInvs = invDiff.modified.map((item) => ({
+    id: item.id,
+    ownerId: current.invariants[item.id]!.ownerId,
+    before: item.before,
+    after: item.after,
+  }));
 
   const hasChanges =
     addedMods.length > 0 ||

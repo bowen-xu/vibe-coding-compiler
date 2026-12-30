@@ -186,10 +186,23 @@ test('incremental lifecycle: NEW -> lock -> CLEAN -> NOTES_ONLY -> Steps-only SP
     assert.equal(compiled.status?.counts.NEW, 3);
     assert.equal(computeCompilationPlan(compiled.graph, { dirtyOnly: true }).levels.length, 2);
 
-    // 2. Lock workspace -> all 3 nodes become CLEAN, dirty plan has 0 levels
+    // 2. Lock workspace -> slim .vcc/lock.json (no snapshots!) + local .vcc/cache/snapshots.json
     const locked = lockWorkspace(compiled.graph, { specDiagnostics: compiled.diagnostics });
     assert.equal(locked.ok, true);
     assert.equal(locked.lockedNodeIds.length, 3);
+
+    const rawLock = JSON.parse(readFileSync(join(dir, '.vcc', 'lock.json'), 'utf8')) as {
+      nodes: Record<string, Record<string, unknown>>;
+    };
+    assert.equal(Object.keys(rawLock.nodes).length, 3);
+    for (const entry of Object.values(rawLock.nodes)) {
+      assert.equal('snapshot' in entry, false, 'lock.json must stay slim and exclude snapshots');
+    }
+    const rawCache = JSON.parse(
+      readFileSync(join(dir, '.vcc', 'cache', 'snapshots.json'), 'utf8'),
+    ) as { cacheVersion: string; invariants: Record<string, string>; nodes: Record<string, unknown> };
+    assert.equal(rawCache.cacheVersion, '1');
+    assert.equal(Object.keys(rawCache.nodes).length, 3);
 
     compiled = compileWorkspace(dir, { audit: true });
     assert.equal(compiled.diagnostics.length, 0);
@@ -249,6 +262,17 @@ test('incremental lifecycle: NEW -> lock -> CLEAN -> NOTES_ONLY -> Steps-only SP
       getWriteFence(compiled.graph, 'app/core/normalize-id', { incremental: true }),
       ['src/core/normalize-id.ts'],
     );
+
+    // Verify incremental slice degrades gracefully when local .vcc/cache/snapshots.json is absent (e.g. fresh clone)
+    rmSync(join(dir, '.vcc', 'cache'), { recursive: true, force: true });
+    const noCacheSlice = sliceAlgorithmContext(compiled.graph, 'app/core/normalize-id', {
+      incremental: true,
+    });
+    assert.ok(noCacheSlice?.incremental);
+    assert.equal(noCacheSlice.incremental.specDelta.hasPreviousSnapshot, false);
+    assert.equal(noCacheSlice.incremental.specDelta.contractChanged, false);
+    assert.equal(noCacheSlice.incremental.testPolicy.testsReadOnly, true);
+    assert.deepStrictEqual(noCacheSlice.writeFence, ['src/core/normalize-id.ts']);
 
     // Restore & re-lock
     writeFileSync(normSpecPath, origNormSpec);
@@ -361,6 +385,43 @@ test.skip('[TC-NORM-01] Trims and lowercases', () => {
     const refusedLock = lockWorkspace(compiled.graph, { specDiagnostics: compiled.diagnostics });
     assert.equal(refusedLock.ok, false);
     assert.ok(refusedLock.diagnostics.some((d) => d.code === 'ERR_SKIPPED_TESTCASE'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('incremental stepsDiff uses order-preserving LCS diff and detects swapped step order', () => {
+  const dir = createSampleWorkspace();
+  try {
+    const normSpecPath = join(dir, 'gnd', 'core', '@normalize-id.gnd');
+    const bulletStepsSpec = readFileSync(normSpecPath, 'utf8').replace(
+      '1. Trim leading and trailing whitespace from `rawId`.\n2. Convert to lowercase and return.',
+      '- Trim leading and trailing whitespace from `rawId`.\n- Convert to lowercase and return.',
+    );
+    writeFileSync(normSpecPath, bulletStepsSpec);
+
+    let compiled = compileWorkspace(dir);
+    assert.equal(lockWorkspace(compiled.graph, { specDiagnostics: compiled.diagnostics }).ok, true);
+
+    // Swap the exact two identical lines without adding or deleting any unique text
+    const swappedSpec = bulletStepsSpec.replace(
+      '- Trim leading and trailing whitespace from `rawId`.\n- Convert to lowercase and return.',
+      '- Convert to lowercase and return.\n- Trim leading and trailing whitespace from `rawId`.',
+    );
+    writeFileSync(normSpecPath, swappedSpec);
+
+    compiled = compileWorkspace(dir);
+    const slice = sliceAlgorithmContext(compiled.graph, 'app/core/normalize-id', {
+      incremental: true,
+    });
+    assert.ok(slice?.incremental);
+    assert.equal(slice.incremental.specDelta.stepsChanged, true);
+    assert.ok(
+      slice.incremental.specDelta.stepsDiff.length >= 2,
+      `expected non-empty ordered diff for swapped lines, got: ${JSON.stringify(slice.incremental.specDelta.stepsDiff)}`,
+    );
+    assert.ok(slice.incremental.specDelta.stepsDiff.some((l) => l.startsWith('- ')));
+    assert.ok(slice.incremental.specDelta.stepsDiff.some((l) => l.startsWith('+ ')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

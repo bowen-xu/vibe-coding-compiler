@@ -564,7 +564,7 @@ export interface LockedNodeSnapshot {
     description: string;
   }>;
   steps?: string;
-  invariants: Array<{ id: string; statement: string }>;
+  invariantIds: string[];
   examples?: Array<{ input: string; output: string }>;
   testSuites: Array<{
     name: string;
@@ -585,12 +585,17 @@ export interface LockedNodeEntry {
   targetFile: string;
   targetHash: string;
   testFiles: Record<string, string>;
-  snapshot: LockedNodeSnapshot;
 }
 
 export interface VccLockFile {
   lockVersion: '1';
   nodes: Record<string, LockedNodeEntry>;
+}
+
+export interface VccSnapshotCache {
+  cacheVersion: '1';
+  invariants: Record<string, string>;
+  nodes: Record<string, LockedNodeSnapshot>;
 }
 
 export interface NodeStatusEntry {

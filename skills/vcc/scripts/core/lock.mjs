@@ -3,6 +3,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { auditWorkspaceCode } from './audit.mjs';
                                                
+import {
+  diffFieldLists,
+  diffInvariantMaps,
+  diffOrderedLines,
+  diffSignatureDetails,
+  diffTestCaseMaps,
+} from './diff.mjs';
 import { toPosixPath } from './workspace.mjs';
              
                 
@@ -20,6 +27,7 @@ import { toPosixPath } from './workspace.mjs';
                   
            
               
+                   
                         
                     
 
@@ -35,6 +43,10 @@ function hashDiskFile(absPath        )                {
 
 export function getLockFilePath(rootDir        )         {
   return join(resolve(rootDir), '.vcc', 'lock.json');
+}
+
+export function getSnapshotCachePath(rootDir        )         {
+  return join(resolve(rootDir), '.vcc', 'cache', 'snapshots.json');
 }
 
 export function readVccLock(rootDir        )                                         {
@@ -64,7 +76,20 @@ export function writeVccLock(rootDir        , lock             )         {
   mkdirSync(dirname(lockPath), { recursive: true });
   const sortedNodes                                  = {};
   for (const id of Object.keys(lock.nodes).sort()) {
-    sortedNodes[id] = lock.nodes[id] ;
+    const entry = lock.nodes[id] ;
+    sortedNodes[id] = {
+      kind: entry.kind,
+      moduleId: entry.moduleId,
+      specFile: entry.specFile,
+      specHash: entry.specHash,
+      coreSpecHash: entry.coreSpecHash,
+      contractHash: entry.contractHash,
+      testsHash: entry.testsHash,
+      upstreamContractHashes: entry.upstreamContractHashes,
+      targetFile: entry.targetFile,
+      targetHash: entry.targetHash,
+      testFiles: entry.testFiles,
+    };
   }
   const canonical              = {
     lockVersion: '1',
@@ -72,6 +97,57 @@ export function writeVccLock(rootDir        , lock             )         {
   };
   writeFileSync(lockPath, JSON.stringify(canonical, null, 2) + '\n', 'utf8');
   return lockPath;
+}
+
+export function readSnapshotCache(rootDir        )                                               {
+  const cachePath = getSnapshotCachePath(rootDir);
+  if (!existsSync(cachePath)) {
+    return { exists: false, cache: { cacheVersion: '1', invariants: {}, nodes: {} } };
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(cachePath, 'utf8'))                             ;
+    if (parsed && typeof parsed === 'object' && parsed.nodes && typeof parsed.nodes === 'object') {
+      return {
+        exists: true,
+        cache: {
+          cacheVersion: '1',
+          invariants:
+            parsed.invariants && typeof parsed.invariants === 'object'
+              ? (parsed.invariants                          )
+              : {},
+          nodes: parsed.nodes                                      ,
+        },
+      };
+    }
+  } catch {
+    // ignore corrupted local cache; next vcc lock rebuilds it
+  }
+  return { exists: false, cache: { cacheVersion: '1', invariants: {}, nodes: {} } };
+}
+
+export function writeSnapshotCache(rootDir        , cache                  )         {
+  const cachePath = getSnapshotCachePath(rootDir);
+  const cacheDir = dirname(cachePath);
+  mkdirSync(cacheDir, { recursive: true });
+  const cacheGitignore = join(cacheDir, '.gitignore');
+  if (!existsSync(cacheGitignore)) {
+    writeFileSync(cacheGitignore, '*\n', 'utf8');
+  }
+  const sortedInvariants                         = {};
+  for (const id of Object.keys(cache.invariants).sort()) {
+    sortedInvariants[id] = cache.invariants[id] ;
+  }
+  const sortedNodes                                     = {};
+  for (const id of Object.keys(cache.nodes).sort()) {
+    sortedNodes[id] = cache.nodes[id] ;
+  }
+  const canonical                   = {
+    cacheVersion: '1',
+    invariants: sortedInvariants,
+    nodes: sortedNodes,
+  };
+  writeFileSync(cachePath, JSON.stringify(canonical, null, 2) + '\n', 'utf8');
+  return cachePath;
 }
 
                                                         
@@ -84,10 +160,7 @@ function getCompilableNodes(graph          )                   {
 }
 
 function buildNodeSnapshot(graph          , node                )                     {
-  const invariants = node.inheritedInvariantIds
-    .map((id) => graph.invariants[id])
-    .filter((inv)                                 => Boolean(inv))
-    .map((inv) => ({ id: inv.id, statement: inv.statement }));
+  const invariantIds = node.inheritedInvariantIds.filter((id) => Boolean(graph.invariants[id]));
 
   const testSuites = node.testSuiteIds
     .map((sid) => graph.testSuites[sid])
@@ -117,7 +190,7 @@ function buildNodeSnapshot(graph          , node                )               
         typeExpr: f.typeExpr,
         description: f.description,
       })),
-      invariants,
+      invariantIds,
       testSuites,
     };
   }
@@ -134,7 +207,7 @@ function buildNodeSnapshot(graph          , node                )               
       effects: node.signature.effects,
     },
     steps: node.stepsRaw,
-    invariants,
+    invariantIds,
     examples: node.examples.map((ex) => ({ input: ex.input, output: ex.output })),
     testSuites,
   };
@@ -162,6 +235,10 @@ export function computeAllNodeLockData(graph          )                         
     const snap = buildNodeSnapshot(graph, node);
     snapshots.set(node.id, snap);
     const ownerDepends = [...(graph.modules[node.moduleId]?.depends ?? [])].sort();
+    const resolvedInvariants = snap.invariantIds.map((invId) => ({
+      id: invId,
+      statement: graph.invariants[invId]?.statement ?? '',
+    }));
     const contractPayload = JSON.stringify({
       kind: node.nodeType,
       visibility: snap.visibility,
@@ -169,7 +246,7 @@ export function computeAllNodeLockData(graph          )                         
       target: snap.target,
       signature: snap.signature,
       fields: snap.fields,
-      invariants: snap.invariants,
+      invariants: resolvedInvariants,
       depends: ownerDepends,
     });
     contractHashes.set(node.id, sha256Short(contractPayload));
@@ -420,42 +497,28 @@ export function computeWorkspaceStatus(
   };
 }
 
-function computeCompactLineDiff(beforeText        , afterText        )           {
-  if (beforeText === afterText) return [];
-  const beforeLines = beforeText.split('\n').map((l) => l.trimEnd()).filter(Boolean);
-  const afterLines = afterText.split('\n').map((l) => l.trimEnd()).filter(Boolean);
-  const beforeSet = new Set(beforeLines);
-  const afterSet = new Set(afterLines);
-  const diff           = [];
-  for (const line of beforeLines) {
-    if (!afterSet.has(line)) diff.push(`- ${line}`);
-  }
-  for (const line of afterLines) {
-    if (!beforeSet.has(line)) diff.push(`+ ${line}`);
-  }
-  return diff.slice(0, 40);
-}
-
 function computeSpecDelta(
   prev                                ,
+  prevInvariantsMap                        ,
   curr                    ,
+  currInvariantsMap                        ,
   contractChanged         ,
   testsChanged         ,
 )                       {
   if (!prev) {
     return {
       hasPreviousSnapshot: false,
-      contractChanged: true,
+      contractChanged,
       descriptionChanged: true,
       stepsChanged: Boolean(curr.steps),
-      invariantsChanged: curr.invariants.length > 0,
+      invariantsChanged: curr.invariantIds.length > 0,
       examplesChanged: (curr.examples?.length ?? 0) > 0,
-      testsChanged: curr.testSuites.length > 0,
+      testsChanged,
       signatureChanges: [],
       fieldsAdded: (curr.fields ?? []).map((f) => f.name),
       fieldsRemoved: [],
       fieldsModified: [],
-      invariantsAdded: curr.invariants.map((i) => i.id),
+      invariantsAdded: [...curr.invariantIds],
       invariantsRemoved: [],
       testCasesAdded: curr.testSuites.flatMap((s) => s.cases.map((c) => c.id)),
       testCasesRemoved: [],
@@ -464,42 +527,16 @@ function computeSpecDelta(
     };
   }
 
-  const signatureChanges           = [];
-  if (prev.visibility !== curr.visibility) {
-    signatureChanges.push(`visibility: ${prev.visibility} -> ${curr.visibility}`);
-  }
-  if (prev.language !== curr.language) {
-    signatureChanges.push(`language: ${prev.language} -> ${curr.language}`);
-  }
-  if (prev.signature || curr.signature) {
-    if ((prev.signature?.input ?? '') !== (curr.signature?.input ?? '')) {
-      signatureChanges.push(`Input: ${prev.signature?.input || '(none)'} -> ${curr.signature?.input || '(none)'}`);
-    }
-    if ((prev.signature?.output ?? '') !== (curr.signature?.output ?? '')) {
-      signatureChanges.push(`Output: ${prev.signature?.output || '(none)'} -> ${curr.signature?.output || '(none)'}`);
-    }
-    if ((prev.signature?.effects ?? '') !== (curr.signature?.effects ?? '')) {
-      signatureChanges.push(`Effects: ${prev.signature?.effects || '(none)'} -> ${curr.signature?.effects || '(none)'}`);
-    }
-  }
-
-  const prevFields = new Map((prev.fields ?? []).map((f) => [f.name, f]));
-  const currFields = new Map((curr.fields ?? []).map((f) => [f.name, f]));
-  const fieldsAdded = [...currFields.keys()].filter((k) => !prevFields.has(k));
-  const fieldsRemoved = [...prevFields.keys()].filter((k) => !currFields.has(k));
-  const fieldsModified = [...currFields.keys()].filter((k) => {
-    const pf = prevFields.get(k);
-    const cf = currFields.get(k);
-    return Boolean(pf && cf && (pf.typeExpr !== cf.typeExpr || pf.description !== cf.description));
-  });
-
-  const prevInvs = new Map(prev.invariants.map((i) => [i.id, i.statement]));
-  const currInvs = new Map(curr.invariants.map((i) => [i.id, i.statement]));
-  const invariantsAdded = [...currInvs.keys()].filter((id) => !prevInvs.has(id));
-  const invariantsRemoved = [...prevInvs.keys()].filter((id) => !currInvs.has(id));
-  const invariantsModified = [...currInvs.keys()].some(
-    (id) => prevInvs.has(id) && prevInvs.get(id) !== currInvs.get(id),
+  const signatureChanges = diffSignatureDetails(prev, curr);
+  const { added: fieldsAdded, removed: fieldsRemoved, modified: fieldsModified } = diffFieldLists(
+    prev.fields ?? [],
+    curr.fields ?? [],
   );
+
+  const prevInvIds = prev.invariantIds ?? [];
+  const prevInvs = new Map(prevInvIds.map((id) => [id, prevInvariantsMap[id] ?? '']));
+  const currInvs = new Map(curr.invariantIds.map((id) => [id, currInvariantsMap[id] ?? '']));
+  const invDiff = diffInvariantMaps(prevInvs, currInvs);
 
   const prevCases = new Map(
     prev.testSuites.flatMap((s) => s.cases.map((c) => [c.id, `${s.target}|${c.title}|${c.description}`])),
@@ -507,16 +544,12 @@ function computeSpecDelta(
   const currCases = new Map(
     curr.testSuites.flatMap((s) => s.cases.map((c) => [c.id, `${s.target}|${c.title}|${c.description}`])),
   );
-  const testCasesAdded = [...currCases.keys()].filter((id) => !prevCases.has(id));
-  const testCasesRemoved = [...prevCases.keys()].filter((id) => !currCases.has(id));
-  const testCasesModified = [...currCases.keys()].filter(
-    (id) => prevCases.has(id) && prevCases.get(id) !== currCases.get(id),
-  );
+  const tcDiff = diffTestCaseMaps(prevCases, currCases);
 
   const prevSteps = prev.steps ?? '';
   const currSteps = curr.steps ?? '';
   const stepsChanged = prevSteps !== currSteps;
-  const stepsDiff = stepsChanged ? computeCompactLineDiff(prevSteps, currSteps) : [];
+  const stepsDiff = stepsChanged ? diffOrderedLines(prevSteps, currSteps) : [];
 
   const examplesChanged =
     JSON.stringify(prev.examples ?? []) !== JSON.stringify(curr.examples ?? []);
@@ -527,18 +560,18 @@ function computeSpecDelta(
     descriptionChanged: prev.description !== curr.description,
     stepsChanged,
     invariantsChanged:
-      invariantsAdded.length > 0 || invariantsRemoved.length > 0 || invariantsModified,
+      invDiff.added.length > 0 || invDiff.removed.length > 0 || invDiff.modified.length > 0,
     examplesChanged,
     testsChanged,
     signatureChanges,
     fieldsAdded,
     fieldsRemoved,
     fieldsModified,
-    invariantsAdded,
-    invariantsRemoved,
-    testCasesAdded,
-    testCasesRemoved,
-    testCasesModified,
+    invariantsAdded: invDiff.added,
+    invariantsRemoved: invDiff.removed,
+    testCasesAdded: tcDiff.added,
+    testCasesRemoved: tcDiff.removed,
+    testCasesModified: tcDiff.modified,
     stepsDiff,
   };
 }
@@ -553,6 +586,12 @@ export function buildIncrementalSliceContext(
   if (!data) return null;
 
   const { lock } = readVccLock(graph.rootDir);
+  const { cache: snapCache } = readSnapshotCache(graph.rootDir);
+  const currInvariantsMap                         = {};
+  for (const inv of Object.values(graph.invariants)) {
+    currInvariantsMap[inv.id] = inv.statement;
+  }
+
   const auditReport = precomputed?.auditReport ?? auditWorkspaceCode(graph);
   const statusReport =
     precomputed?.statusReport ?? computeWorkspaceStatus(graph, { audit: auditReport });
@@ -560,13 +599,16 @@ export function buildIncrementalSliceContext(
   if (!statusEntry) return null;
 
   const locked = lock.nodes[nodeId];
+  const prevSnap = snapCache.nodes[nodeId];
   const absTarget = resolve(graph.rootDir, data.node.target);
   const targetExists = existsSync(absTarget);
   const mode                     = targetExists ? 'patch' : 'create';
 
   const specDelta = computeSpecDelta(
-    locked?.snapshot,
+    prevSnap,
+    snapCache.invariants,
     data.snapshot,
+    currInvariantsMap,
     statusEntry.contractChanged,
     statusEntry.testsChanged,
   );
@@ -574,7 +616,7 @@ export function buildIncrementalSliceContext(
   const upstreamDeltas                             = [];
   for (const uid of statusEntry.changedUpstreams) {
     const upCurr = computedMap.get(uid);
-    const upPrev = lock.nodes[uid]?.snapshot;
+    const upPrev = snapCache.nodes[uid];
     if (!upCurr) {
       upstreamDeltas.push({
         id: uid,
@@ -583,7 +625,14 @@ export function buildIncrementalSliceContext(
       });
       continue;
     }
-    const upDelta = computeSpecDelta(upPrev, upCurr.snapshot, true, false);
+    const upDelta = computeSpecDelta(
+      upPrev,
+      snapCache.invariants,
+      upCurr.snapshot,
+      currInvariantsMap,
+      true,
+      false,
+    );
     const summary           = [];
     summary.push(...upDelta.signatureChanges);
     if (upDelta.fieldsAdded.length > 0) summary.push(`fields added: ${upDelta.fieldsAdded.join(', ')}`);
@@ -712,6 +761,7 @@ export function lockWorkspace(
   }
 
   const { lock } = readVccLock(graph.rootDir);
+  const { cache: snapCache } = readSnapshotCache(graph.rootDir);
   const lockedNodeIds           = [];
 
   for (const [id, data] of computedMap.entries()) {
@@ -732,8 +782,12 @@ export function lockWorkspace(
       targetFile: data.node.target,
       targetHash: data.targetHash ?? '',
       testFiles: cleanTestFiles,
-      snapshot: data.snapshot,
     };
+    snapCache.nodes[id] = data.snapshot;
+    for (const invId of data.snapshot.invariantIds) {
+      const inv = graph.invariants[invId];
+      if (inv) snapCache.invariants[invId] = inv.statement;
+    }
     lockedNodeIds.push(id);
   }
 
@@ -742,12 +796,22 @@ export function lockWorkspace(
     for (const existingId of Object.keys(lock.nodes)) {
       if (!computedMap.has(existingId)) {
         delete lock.nodes[existingId];
+        delete snapCache.nodes[existingId];
         prunedNodeIds.push(existingId);
       }
+    }
+    // Prune unused invariants from local snapshot cache
+    const referencedInvIds = new Set        ();
+    for (const snap of Object.values(snapCache.nodes)) {
+      for (const invId of snap.invariantIds ?? []) referencedInvIds.add(invId);
+    }
+    for (const invId of Object.keys(snapCache.invariants)) {
+      if (!referencedInvIds.has(invId)) delete snapCache.invariants[invId];
     }
   }
 
   writeVccLock(graph.rootDir, lock);
+  writeSnapshotCache(graph.rootDir, snapCache);
   return {
     ok: true,
     lockFile: lockFileRel,

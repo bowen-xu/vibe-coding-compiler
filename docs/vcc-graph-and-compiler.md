@@ -106,7 +106,7 @@ Like production programming language toolchains (`gofmt`, `buf breaking`, `tsser
 
 ### 3.8 Incremental Compilation & Lockfile (`status`, `plan --dirty`, `slice --incremental`, `lock`)
 To avoid expensive full-workspace recompilation while keeping spec-to-code state tracked deterministically across any target programming language, VCC implements a language-agnostic incremental engine (documented in full in [incremental-build-and-audit.md](incremental-build-and-audit.md)):
-- **Committed Build Lockfile (`.vcc/lock.json`)**: Records per-node `specHash`, `coreSpecHash`, `contractHash`, `testsHash`, `upstreamContractHashes`, `targetHash`, `testFiles`, and a compact `snapshot` via `vcc lock`.
+- **Committed Build Lockfile (`.vcc/lock.json`) + Local Snapshot Cache (`.vcc/cache/snapshots.json`)**: `vcc lock` records slim per-node hashes (`specHash`, `coreSpecHash`, `contractHash`, `testsHash`, `upstreamContractHashes`, `targetHash`, `testFiles`) into Git-tracked `.vcc/lock.json`, while writing deduplicated snapshots into gitignored `.vcc/cache/snapshots.json` for uncommitted delta diffs.
 - **Deterministic Incremental State Machine (`vcc status` & `vcc plan --dirty`)**: Classifies nodes into `CLEAN`, `NOTES_ONLY`, `NEW`, `SPEC_CHANGED`, `UPSTREAM_CHANGED`, `CODE_REFINED` (`WARN_CODE_REFINED`), and `DRIFTED`, pruning unchanged nodes and callers whose upstream `contractHash` did not change.
 - **Delta Context & Player/Referee Separation (`vcc slice --incremental`)**: Attaches exact `specDelta`, `upstreamDeltas`, and `existingTarget` for surgical code patching, and automatically locks existing unchanged test files read-only (`testsReadOnly: true`) so code edits cannot weaken test assertions.
 

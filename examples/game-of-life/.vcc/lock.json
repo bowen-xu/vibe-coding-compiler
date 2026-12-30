@@ -16,53 +16,6 @@
       "targetHash": "3edbc52a6d8944e5",
       "testFiles": {
         "tests/count-neighbors.test.ts": "c0774eb01112bd23"
-      },
-      "snapshot": {
-        "visibility": "internal",
-        "language": "typescript",
-        "target": "src/engine/count-neighbors.ts",
-        "description": "Counts the live cells among the 8 toroidal (wrap-around) Moore neighbors surrounding a target coordinate in a cellular automaton grid.",
-        "nonGoals": [],
-        "signature": {
-          "input": "`grid: Grid`, `row: Int`, `col: Int`",
-          "output": "`Int` (`0..8`)",
-          "effects": "None (pure function)."
-        },
-        "steps": "1. Let `rows` = row count of `grid`, `cols` = column count of first row (or `0` if empty); if `rows = 0` or `cols = 0`, return `0`.\n2. Initialize `count = 0`.\n3. For each `dr` in `-1..1` and `dc` in `-1..1`:\n   - Skip when `dr = 0` and `dc = 0`.\n   - Wrap coordinates toroidally: `nr = (row + dr + rows) mod rows`, `nc = (col + dc + cols) mod cols`.\n   - If `grid[nr][nc]` is `true`, increment `count`.\n4. Return `count`.",
-        "invariants": [
-          {
-            "id": "INV-LIFE-01",
-            "statement": "Grid evolution must be strictly pure and immutable; never mutate the caller's 2D grid array in place."
-          },
-          {
-            "id": "INV-LIFE-02",
-            "statement": "Grid coordinates wrap toroidally (`(x + width) % width`) so patterns like gliders travel seamlessly across edges."
-          }
-        ],
-        "examples": [
-          {
-            "input": "`grid = [[false, true, false], [false, true, false], [false, true, false]]`, `row = 1`, `col = 1`",
-            "output": "`2`"
-          }
-        ],
-        "testSuites": [
-          {
-            "name": "neighbors",
-            "target": "tests/count-neighbors.test.ts",
-            "cases": [
-              {
-                "id": "TC-NBR-01",
-                "title": "Interior cell count",
-                "description": "Center cell surrounded by 3 live cells -> returns `3`."
-              },
-              {
-                "id": "TC-NBR-02",
-                "title": "Toroidal edge wrap",
-                "description": "Corner cell `(0, 0)` sees live cells on opposite edges `(rows-1, cols-1)` -> wraps accurately."
-              }
-            ]
-          }
-        ]
       }
     },
     "game-of-life/engine/grid": {
@@ -76,36 +29,7 @@
       "upstreamContractHashes": {},
       "targetFile": "src/engine/grid.ts",
       "targetHash": "7cb9d7e32bed31d2",
-      "testFiles": {},
-      "snapshot": {
-        "visibility": "export",
-        "language": "typescript",
-        "target": "src/engine/grid.ts",
-        "description": "Two-dimensional cellular automaton state grid representing live and dead cells across generations.",
-        "nonGoals": [],
-        "fields": [
-          {
-            "name": "cells",
-            "typeExpr": "List[List[Bool]]",
-            "description": "Rectangular matrix of `rows x cols` boolean states where `true` denotes a live cell and `false` denotes a dead cell."
-          }
-        ],
-        "invariants": [
-          {
-            "id": "INV-LIFE-01",
-            "statement": "Grid evolution must be strictly pure and immutable; never mutate the caller's 2D grid array in place."
-          },
-          {
-            "id": "INV-LIFE-02",
-            "statement": "Grid coordinates wrap toroidally (`(x + width) % width`) so patterns like gliders travel seamlessly across edges."
-          },
-          {
-            "id": "INV-GRID-01",
-            "statement": "All rows in a grid must share the same column count."
-          }
-        ],
-        "testSuites": []
-      }
+      "testFiles": {}
     },
     "game-of-life/engine/step-grid": {
       "kind": "algorithm",
@@ -124,64 +48,6 @@
       "testFiles": {
         "tests/step-grid.patterns.test.ts": "1ce867b86d7532ac",
         "tests/step-grid.glider.test.ts": "a3e3184e8a0f6db8"
-      },
-      "snapshot": {
-        "visibility": "export",
-        "language": "typescript",
-        "target": "src/engine/step-grid.ts",
-        "description": "Advances a Conway's Game of Life grid by one generation immutably using standard survival and birth rules with toroidal edge wrapping.",
-        "nonGoals": [],
-        "signature": {
-          "input": "`grid: Grid`",
-          "output": "`Grid`",
-          "effects": "None (pure function)."
-        },
-        "steps": "1. For every cell `(r, c)` in `grid`:\n   - Call internal algorithm [count-neighbors](./@count-neighbors.gnd) to get `n`.\n   - If cell is live -> next cell is live iff `n = 2` or `n = 3`.\n   - Else (cell is dead) -> next cell is live iff `n = 3`.\n2. Return the new `Grid` without mutating the input `grid`.",
-        "invariants": [
-          {
-            "id": "INV-LIFE-01",
-            "statement": "Grid evolution must be strictly pure and immutable; never mutate the caller's 2D grid array in place."
-          },
-          {
-            "id": "INV-LIFE-02",
-            "statement": "Grid coordinates wrap toroidally (`(x + width) % width`) so patterns like gliders travel seamlessly across edges."
-          }
-        ],
-        "examples": [
-          {
-            "input": "`grid = [[false, true, false], [false, true, false], [false, true, false]]` (vertical blinker)",
-            "output": "`[[false, false, false], [true, true, true], [false, false, false]]` (horizontal blinker)"
-          }
-        ],
-        "testSuites": [
-          {
-            "name": "patterns",
-            "target": "tests/step-grid.patterns.test.ts",
-            "cases": [
-              {
-                "id": "TC-STP-01",
-                "title": "Blinker oscillator",
-                "description": "Vertical 3-cell bar flips to horizontal after 1 step and back after 2 steps without mutating input."
-              },
-              {
-                "id": "TC-STP-02",
-                "title": "Still-life block",
-                "description": "2x2 live block remains identical after stepping."
-              }
-            ]
-          },
-          {
-            "name": "glider",
-            "target": "tests/step-grid.glider.test.ts",
-            "cases": [
-              {
-                "id": "TC-STP-03",
-                "title": "Glider translation",
-                "description": "Standard glider shifts by `(+1, +1)` after 4 generations."
-              }
-            ]
-          }
-        ]
       }
     },
     "game-of-life/visual/render-ascii": {
@@ -199,48 +65,6 @@
       "targetHash": "0bf22c90aafeaf47",
       "testFiles": {
         "tests/render-ascii.test.ts": "dee67462143240ea"
-      },
-      "snapshot": {
-        "visibility": "export",
-        "language": "typescript",
-        "target": "src/visual/render-ascii.ts",
-        "description": "Formats a cellular automaton grid into a framed Unicode block string (`██` / `··`) with generation and live-cell headers for terminal display.",
-        "nonGoals": [],
-        "signature": {
-          "input": "`grid: Grid`, `generation: Int`",
-          "output": "`String`",
-          "effects": "None (pure function)."
-        },
-        "steps": "1. Count total live cells in `grid`.\n2. Format header `Gen <generation> (live: <count>)` plus top/bottom box borders.\n3. Render each row using `██` for live cells and `··` for dead cells.\n4. Return the multi-line string.",
-        "invariants": [
-          {
-            "id": "INV-LIFE-01",
-            "statement": "Grid evolution must be strictly pure and immutable; never mutate the caller's 2D grid array in place."
-          },
-          {
-            "id": "INV-LIFE-02",
-            "statement": "Grid coordinates wrap toroidally (`(x + width) % width`) so patterns like gliders travel seamlessly across edges."
-          }
-        ],
-        "examples": [
-          {
-            "input": "`grid = [[true, false], [false, true]]`, `generation = 0`",
-            "output": "`\"Gen 0 (live: 2)\\n┌────┐\\n│██··│\\n│··██│\\n└────┘\"`"
-          }
-        ],
-        "testSuites": [
-          {
-            "name": "ascii",
-            "target": "tests/render-ascii.test.ts",
-            "cases": [
-              {
-                "id": "TC-ASC-01",
-                "title": "Renders framed Unicode grid",
-                "description": "2x2 grid with 2 live cells renders header `(live: 2)` and exact `██` / `··` cells."
-              }
-            ]
-          }
-        ]
       }
     },
     "game-of-life/visual/render-life-html": {
@@ -258,48 +82,6 @@
       "targetHash": "20734a0c056507a3",
       "testFiles": {
         "tests/render-life-html.test.ts": "eb15e1dfe2caeed4"
-      },
-      "snapshot": {
-        "visibility": "export",
-        "language": "typescript",
-        "target": "src/visual/render-life-html.ts",
-        "description": "Generates a self-contained, offline-ready HTML5 canvas player seeded with an initial Game of Life grid and interactive playback controls.",
-        "nonGoals": [],
-        "signature": {
-          "input": "`initialGrid: Grid`, `title: String`",
-          "output": "`String` (standalone HTML document)",
-          "effects": "None (pure function)."
-        },
-        "steps": "1. Serialize `initialGrid` safely as JSON and HTML-escape `title`.\n2. Embed a dark-mode interactive canvas with Play/Pause, Step, Clear, Glider preset, click-to-toggle cells, and live generation/population counters.\n3. Return the complete offline-ready HTML5 string.",
-        "invariants": [
-          {
-            "id": "INV-LIFE-01",
-            "statement": "Grid evolution must be strictly pure and immutable; never mutate the caller's 2D grid array in place."
-          },
-          {
-            "id": "INV-LIFE-02",
-            "statement": "Grid coordinates wrap toroidally (`(x + width) % width`) so patterns like gliders travel seamlessly across edges."
-          }
-        ],
-        "examples": [
-          {
-            "input": "`initialGrid = [[false, true], [true, false]]`, `title = \"Glider Demo\"`",
-            "output": "Complete standalone HTML document containing `<canvas>`, Play/Pause/Step controls, and embedded `initialGrid` JSON."
-          }
-        ],
-        "testSuites": [
-          {
-            "name": "html-player",
-            "target": "tests/render-life-html.test.ts",
-            "cases": [
-              {
-                "id": "TC-HTM-01",
-                "title": "Generates playable HTML canvas",
-                "description": "Output contains `<canvas>`, Play/Pause controls, and serialized initial grid JSON."
-              }
-            ]
-          }
-        ]
       }
     }
   }
