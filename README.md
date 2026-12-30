@@ -124,4 +124,5 @@ node dist/cli.mjs serve examples/markdown-slide-deck --audit
 - [GND Language Specification (v0.1)](docs/gnd-spec.md) — The `.gnd.md` format, `arch.gnd.md` root & language inheritance, `module` & `algorithm` rules, `TestSuites` 1:1 mapping, visibility matrix, and static semantics.
 - [VCC Graph & Compiler Architecture](docs/vcc-graph-and-compiler.md) — Internal graph representation (`VccGraph`), WebUI visualization model, how LLM agents leverage the graph, and compiler architecture.
 - [Formal PEG Grammar](grammar/gnd.peggy) — Machine-readable Peggy grammar for `.gnd.md`.
+- [Changelog](CHANGELOG.md) — Release history for VCC and GND.
 - [VCC Improvement Log](vcc-log.md) — Real-world findings curated via `vcc-log`.
