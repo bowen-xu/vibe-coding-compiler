@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.3.2] - 2026-12-31
+
+### Changed
+- **Per-File Mirrored Snapshot Cache (`.vcc/cache/snapshots/<specFile>.json` + `_invariants.json`)**:
+  - Replaced the monolithic `.vcc/cache/snapshots.json` with a 1:1 directory-mirrored per-node snapshot tree for `O(1)` incremental reads and writes on large workspaces, automatically cleaning up legacy monolithic `snapshots.json` files and pruning obsolete snapshot files/directories on full `vcc lock`.
+- **Zero-Guessing Safety for Removed/Reclaimed Targets**:
+  - `vcc status` now emits `removedLockedDetails` (`targetFile`, `testFiles`, and `claimedByNodeId` when a new spec targets the same file) under `[REMOVED_IN_SPEC]`, while keeping manually created specs targeting an old path strictly `NEW` (`dirty: true`, `testsReadOnly: false`) instead of guessing a rename.
+
+### Added
+- **Explicit `vcc rename` Lock & Snapshot Migration**: `renameWorkspaceNode` now migrates `.vcc/lock.json` keys (`id`, `moduleId`, `specFile`, `upstreamContractHashes`) and moves the corresponding mirrored snapshot file without masking real contract/signature changes on callers.
+
+---
+
 ## [0.3.1] - 2026-12-31
 
 ### Changed
