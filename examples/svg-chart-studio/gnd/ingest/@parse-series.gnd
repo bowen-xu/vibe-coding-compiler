@@ -3,8 +3,6 @@ kind: algorithm
 id: svg-chart-studio/ingest/parse-series
 module: svg-chart-studio/ingest
 target: src/ingest/parse-series
-limits:
-  maxLines: 60
 ---
 
 ## Signature

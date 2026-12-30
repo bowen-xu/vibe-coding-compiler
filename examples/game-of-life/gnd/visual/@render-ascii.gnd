@@ -3,8 +3,6 @@ kind: algorithm
 id: game-of-life/visual/render-ascii
 module: game-of-life/visual
 target: src/visual/render-ascii
-limits:
-  maxLines: 50
 ---
 
 ## Signature

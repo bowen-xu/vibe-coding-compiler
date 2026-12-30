@@ -3,8 +3,6 @@ kind: algorithm
 id: markdown-slide-deck/parser/parse-slides
 module: markdown-slide-deck/parser
 target: src/parser/parse-slides
-limits:
-  maxLines: 80
 ---
 
 ## Signature

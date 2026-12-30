@@ -1,6 +1,6 @@
 ---
 name: vcc
-version: 0.2.1
+version: 0.2.2
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
@@ -10,7 +10,7 @@ description: >-
   Language .gnd specifications). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC (`v0.2.1`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
+# VCC (`v0.2.2`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
 
 Use this skill to design, evolve, validate, navigate, refactor, diff, and visualize projects specified in **GND (Grounded Natural Description Language, `.gnd`)** using the bundled zero-dependency **VCC** compiler.
 
@@ -32,6 +32,8 @@ Before authoring or editing any `.gnd` file for the first time in a conversation
    - Never leak target-language syntax or runtime idioms (`Promise<T>`, `await`, `throw`, `try/catch`, `AbortSignal`, `Date.now()`, `new Map()`, `Number.is*`, `Array.*`, `list[...]`, `dict[...]`, `boolean[]`, `===`, `std::`, etc.).
    - Use extension-free logical `target` paths (e.g., `target: src/core/run-turn`) and extension-free logical `TestSuite` paths (e.g., `### Suite: \`core-flow\` -> \`tests/core/run-turn.flow\``); hardcoding `.test.ts` / `.py` / `.go` / `.rs` in suite targets triggers `WARN_LANGUAGE_LEAKAGE`.
    - Declare all custom data structures referenced in `## Fields` or `## Signature` as `kind: data-structure` (`#<name>.gnd`) within the owning module or an allowed `depends` module (`ERR_TYPE_DEPENDENCY_VIOLATION` / `ERR_TYPE_VISIBILITY_VIOLATION` / `WARN_UNKNOWN_TYPE`).
+5. **No Default `limits` Constraints**:
+   - Do **not** add `limits` (`maxSubmodules`, `maxDataStructures`, `maxAlgorithms`, `maxLines`) to `.gnd` frontmatter by default. Only declare `limits` when the user explicitly requests specific thresholds.
 
 ## Running the Bundled VCC CLI
 
@@ -122,7 +124,7 @@ All subcommands accept `--root <dir>` uniformly:
 
 ## Version & Updating
 
-- **Bundled version**: `v0.2.1` (`gnd-spec v0.1`, Git tag `v0.2.1`)
+- **Bundled version**: `v0.2.2` (`gnd-spec v0.1`, Git tag `v0.2.2`)
 - **Check installed version**:
   ```bash
   node <this-skill-dir>/scripts/vcc.mjs version --json

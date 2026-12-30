@@ -2,8 +2,6 @@
 kind: module
 id: game-of-life/engine
 target: src/engine/
-limits:
-  maxAlgorithms: 4
 ---
 
 ## Responsibility

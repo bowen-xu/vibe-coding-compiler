@@ -3,8 +3,6 @@ kind: algorithm
 id: game-of-life/engine/step-grid
 module: game-of-life/engine
 target: src/engine/step-grid
-limits:
-  maxLines: 60
 ---
 
 ## Signature

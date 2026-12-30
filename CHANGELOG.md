@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.2.2] - 2026-12-31
+
+### Changed
+- **No Default `limits` Constraints**: Added an explicit guardrail in `skills/vcc/SKILL.md` and `docs/gnd-spec.md` clarifying that `limits` (`maxSubmodules`, `maxDataStructures`, `maxAlgorithms`, `maxLines`) must be omitted by default unless the user explicitly requests specific thresholds.
+- Removed default `limits:` blocks from `docs/gnd-spec.md` examples and all three bundled examples (`game-of-life`, `markdown-slide-deck`, `svg-chart-studio`), while keeping optional compiler enforcement when `limits` are explicitly declared.
+- Updated `package.json`, `README.md`, `src/core/version.ts`, `skills/vcc/scripts/version.json`, and all three distributed `SKILL.md` files to `v0.2.2`.
+
+---
+
 ## [0.2.1] - 2026-12-31
 
 ### Added

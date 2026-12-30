@@ -3,8 +3,6 @@ kind: algorithm
 id: game-of-life/visual/render-life-html
 module: game-of-life/visual
 target: src/visual/render-life-html
-limits:
-  maxLines: 120
 ---
 
 ## Signature

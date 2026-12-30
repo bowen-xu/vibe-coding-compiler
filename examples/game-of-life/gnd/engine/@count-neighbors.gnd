@@ -3,8 +3,6 @@ kind: algorithm
 id: game-of-life/engine/count-neighbors
 module: game-of-life/engine
 target: src/engine/count-neighbors
-limits:
-  maxLines: 50
 ---
 
 ## Signature

@@ -3,8 +3,6 @@ kind: algorithm
 id: markdown-slide-deck/renderer/build-deck-html
 module: markdown-slide-deck/renderer
 target: src/renderer/build-deck-html
-limits:
-  maxLines: 110
 ---
 
 ## Signature

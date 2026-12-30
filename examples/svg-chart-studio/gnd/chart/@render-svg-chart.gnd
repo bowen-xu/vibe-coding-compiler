@@ -3,8 +3,6 @@ kind: algorithm
 id: svg-chart-studio/chart/render-svg-chart
 module: svg-chart-studio/chart
 target: src/chart/render-svg-chart
-limits:
-  maxLines: 120
 ---
 
 ## Signature

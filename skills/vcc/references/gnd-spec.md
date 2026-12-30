@@ -75,7 +75,7 @@ target: src/core/             # Required. Target source directory mapped to this
 language: typescript          # Required in arch.gnd.md; optional override in child modules.
 depends:                      # Optional. Allowlist of external/sibling module IDs.
   - zener/shared
-limits:                       # Optional. Bloat thresholds triggering split warnings/errors.
+limits:                       # Optional (omit by default unless explicitly requested). Bloat thresholds triggering split warnings/errors.
   maxSubmodules: 7
   maxAlgorithms: 8
 ---
@@ -101,8 +101,6 @@ id: zener/core
 target: src/core/
 depends:
   - zener/shared
-limits:
-  maxAlgorithms: 8
 ---
 
 ## Responsibility
@@ -144,7 +142,7 @@ id: zener/core/session-state       # Required. Globally unique path-style identi
 module: zener/core                 # Required. Owning module ID.
 target: src/core/session-state     # Required. Logical target path (extension auto-derived from effective language).
 language: rust                     # Optional. Inherits from owning module / arch.gnd if omitted.
-limits:                            # Optional.
+limits:                            # Optional (omit by default unless explicitly requested).
   maxLines: 120
 ---
 ```
@@ -172,7 +170,7 @@ module: zener/core            # Required. Owning module ID.
 target: src/core/run-turn     # Required. Logical target path (extension auto-derived from effective language, or explicit).
 language: rust                # Optional. Inherits from owning module / arch.gnd if omitted.
 recursive: false              # Optional. Must be true if self-recursion is intentional.
-limits:                       # Optional. Triggers split guidance when exceeded.
+limits:                       # Optional (omit by default unless explicitly requested). Triggers split guidance when exceeded.
   maxLines: 180
 ---
 ```
@@ -207,8 +205,6 @@ kind: algorithm
 id: zener/core/run-turn
 module: zener/core
 target: src/core/run-turn
-limits:
-  maxLines: 180
 ---
 
 ## Signature
