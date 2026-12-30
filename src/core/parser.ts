@@ -112,6 +112,11 @@ function lowerFrontmatter(
   return data;
 }
 
+function lowerNotes(section: CstSection | undefined): string {
+  if (!section || typeof section.raw !== 'string') return '';
+  return section.raw.trim();
+}
+
 function lowerResponsibility(section: CstSection | undefined): {
   responsibility: string;
   nonGoals: string[];
@@ -711,6 +716,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       diagnostics,
     );
     const testSuites = lowerTestSuites(sectionMap.get('testsuites'), relPath, id, diagnostics);
+    const notes = lowerNotes(sectionMap.get('notes'));
 
     const spec: ParsedModuleSpec = {
       kind: 'module',
@@ -731,6 +737,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       dataStructures,
       algorithms,
       testSuites,
+      notes,
       sections: sectionNames,
     };
     return { spec, diagnostics };
@@ -798,6 +805,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
     const { fields, refLinks } = lowerFields(fieldsSection, relPath, id, diagnostics);
     const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
     const testSuites = lowerTestSuites(sectionMap.get('testsuites'), relPath, id, diagnostics);
+    const notes = lowerNotes(sectionMap.get('notes'));
 
     if (fieldsSection && fields.length === 0) {
       diagnostics.push({
@@ -830,6 +838,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       invariants,
       refLinks,
       testSuites,
+      notes,
       sections: sectionNames,
     };
     return { spec, diagnostics };
@@ -952,6 +961,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
   const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
   const { stepsRaw, callLinks } = lowerSteps(stepsSection);
   const testSuites = lowerTestSuites(suitesSection, relPath, id, diagnostics);
+  const notes = lowerNotes(sectionMap.get('notes'));
 
   if (suitesSection && testSuites.length === 0) {
     diagnostics.push({
@@ -987,6 +997,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
     stepsRaw,
     callLinks,
     testSuites,
+    notes,
     sections: sectionNames,
   };
   return { spec, diagnostics };

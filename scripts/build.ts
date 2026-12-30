@@ -73,15 +73,48 @@ function emitTree(targetDir: string, files: string[]): void {
   }
 }
 
-// 1. Sync version metadata from package.json into src/core/version.ts
-const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
-  version: string;
+// 1. Sync version metadata from root version.json (single source of truth)
+//    into package.json and src/core/version.ts
+const versionJsonPath = join(ROOT, 'version.json');
+const versionMeta = JSON.parse(readFileSync(versionJsonPath, 'utf8')) as {
+  vccVersion: string;
+  gndSpecVersion: string;
+  repository: string;
 };
+if (
+  !versionMeta.vccVersion ||
+  !versionMeta.gndSpecVersion ||
+  !versionMeta.repository
+) {
+  throw new Error(
+    'version.json must define non-empty vccVersion, gndSpecVersion, and repository.',
+  );
+}
+
+const packageJsonPath = join(ROOT, 'package.json');
+const pkg = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
+  version: string;
+  [key: string]: unknown;
+};
+if (pkg.version !== versionMeta.vccVersion) {
+  pkg.version = versionMeta.vccVersion;
+  writeFileSync(packageJsonPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
+}
+
 const versionTsPath = join(SRC_DIR, 'core', 'version.ts');
-const versionTs = readFileSync(versionTsPath, 'utf8').replace(
-  /export const VCC_VERSION = '[^']+';/,
-  `export const VCC_VERSION = '${pkg.version}';`,
-);
+const versionTs = readFileSync(versionTsPath, 'utf8')
+  .replace(
+    /export const VCC_VERSION = '[^']+';/,
+    `export const VCC_VERSION = '${versionMeta.vccVersion}';`,
+  )
+  .replace(
+    /export const GND_SPEC_VERSION = '[^']+';/,
+    `export const GND_SPEC_VERSION = '${versionMeta.gndSpecVersion}';`,
+  )
+  .replace(
+    /export const VCC_REPO_URL = '[^']+';/,
+    `export const VCC_REPO_URL = '${versionMeta.repository}';`,
+  );
 writeFileSync(versionTsPath, versionTs, 'utf8');
 
 // 2. Always regenerate the zero-dependency PEG parser from grammar/gnd.peggy
@@ -92,7 +125,7 @@ const files = collectSourceFiles(SRC_DIR);
 emitTree(DIST_DIR, files);
 emitTree(SKILL_SCRIPTS_DIR, files);
 
-// 4. Emit stable skill CLI entrypoint & version manifest
+// 4. Emit stable skill CLI entrypoint & synced version manifest
 const wrapperPath = join(SKILL_SCRIPTS_DIR, 'vcc.mjs');
 writeFileSync(
   wrapperPath,
@@ -100,19 +133,7 @@ writeFileSync(
   'utf8',
 );
 chmodSync(wrapperPath, 0o755);
-writeFileSync(
-  join(SKILL_SCRIPTS_DIR, 'version.json'),
-  JSON.stringify(
-    {
-      vccVersion: pkg.version,
-      gndSpecVersion: '0.1',
-      repository: 'https://github.com/bowen-xu/vibe-coding-compiler',
-    },
-    null,
-    2,
-  ) + '\n',
-  'utf8',
-);
+copyFileSync(versionJsonPath, join(SKILL_SCRIPTS_DIR, 'version.json'));
 
 // 5. Sync authoritative GND/VCC references into the skill bundle
 mkdirSync(SKILL_REFS_DIR, { recursive: true });

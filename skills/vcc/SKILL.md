@@ -1,7 +1,5 @@
 ---
 name: vcc
-version: 0.2.3
-gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
   EXPLICIT INVOCATION ONLY: Use ONLY when the user explicitly invokes vcc
@@ -10,7 +8,7 @@ description: >-
   Language .gnd specifications). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC (`v0.2.3`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
+# VCC — Vibe Coding Compiler & GND (`.gnd`) Workflow
 
 Use this skill to design, evolve, validate, navigate, refactor, diff, and visualize projects specified in **GND (Grounded Natural Description Language, `.gnd`)** using the bundled zero-dependency **VCC** compiler.
 
@@ -27,6 +25,7 @@ Before authoring or editing any `.gnd` file for the first time in a conversation
 3. **Mandatory Filename Prefixes (`#` for Data Structures, `@` for Algorithms)**:
    - Every `kind: data-structure` specification file **must** start with `#` (`#<name>.gnd`, e.g., `#session-state.gnd`) and be registered under `## Grounding -> DataStructures:` in its owning `module.gnd` (`ERR_DATA_STRUCTURE_FILENAME`). Inline `## Data` in `module.gnd` is disallowed (`ERR_DEPRECATED_DATA_SECTION`). Keep `data-structure` specs focused purely on data shape and invariants—do not force `Union`, `Trait`, `Protocol`, or `Alias` as first-class syntax.
    - Every `kind: algorithm` specification file **must** start with `@` (`@<algorithm-name>.gnd`, e.g., `@run-turn.gnd`), include a required `## Description` section summarizing its purpose, include concrete `## Examples` (`Input` / `Output`), and be registered under `## Grounding -> Algorithms:` (`ERR_ALGORITHM_FILENAME`).
+   - All three node kinds (`module`, `data-structure`, `algorithm`) support an optional `## Notes` section for freeform rationale, trade-offs, references, or additional remarks.
 4. **Keep GND Strictly Language-Agnostic & Type-Safe**:
    - Author `## Fields`, `## Signature`, and `## Steps` using abstract types (`Bool`, `Int`, `Float`, `Number`, `String`, `Bytes`, `Void`, `List<T>`, `Map<K, V>`, `Set<T>`, `Optional<T>`, `Result<T, E>`, `Stream<T>`, `Async<T>`, `CancelSignal`) and structured pseudo-code.
    - Never leak target-language syntax or runtime idioms (`Promise<T>`, `await`, `throw`, `try/catch`, `AbortSignal`, `Date.now()`, `new Map()`, `Number.is*`, `Array.*`, `list[...]`, `dict[...]`, `boolean[]`, `===`, `std::`, etc.).
@@ -124,7 +123,7 @@ All subcommands accept `--root <dir>` uniformly:
 
 ## Version & Updating
 
-- **Bundled version**: `v0.2.3` (`gnd-spec v0.1`, Git tag `v0.2.3`)
+- **Version manifest**: [scripts/version.json](scripts/version.json)
 - **Check installed version**:
   ```bash
   node <this-skill-dir>/scripts/vcc.mjs version --json

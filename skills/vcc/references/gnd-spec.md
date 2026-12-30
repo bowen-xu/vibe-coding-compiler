@@ -91,6 +91,7 @@ Semantic blocks use level-2 Markdown headings (`##`):
 | `## Invariants` | Recommended | Hard architectural rules with unique short IDs (e.g., `- [INV-CORE-01] ...`). **Automatically inherited** by all descendant `module`s, `data-structure`s, and `algorithm`s. |
 | `## Grounding` | Yes | Declares how this module decomposes and grounds into `Submodules`, `DataStructures`, and/or `Algorithms`. All references must use standard Markdown relative links. Each item under `DataStructures` and `Algorithms` must be prefixed with `` `export` `` (public boundary) or `` `internal` `` (module-private). Inline `## Data` in `module.gnd` is disallowed (`ERR_DEPRECATED_DATA_SECTION`). |
 | `## TestSuites` | No | Optional module-level integration tests using the exact same syntax as `algorithm` `## TestSuites`. |
+| `## Notes` | No | Optional freeform notes for rationale, trade-offs, references, or extra remarks (not linted for language leakage or type references). |
 
 ### 3.3 Example `module` (`core/module.gnd`)
 
@@ -155,6 +156,7 @@ limits:                            # Optional (omit by default unless explicitly
 | `## Fields` | Yes | Lists fields/elements as `- \`fieldName\` (\`Type\`): description` or `- \`fieldName\` ([OtherDS](./#other.gnd)): description`. Links to other `data-structure`s build `USES` edges checked against module visibility and `depends`. |
 | `## Invariants` | Recommended | Structural invariants (`[INV-xxx]`), combined with inherited ancestor module invariants. |
 | `## TestSuites` | No | Optional 1:1 test suites verifying structural invariants or serialization. |
+| `## Notes` | No | Optional freeform notes for rationale, trade-offs, references, or extra remarks (not linted for language leakage or type references). |
 
 ---
 
@@ -185,6 +187,7 @@ limits:                       # Optional (omit by default unless explicitly requ
 | `## Invariants` | No | Local invariants and edge-case rules (`[INV-xxx]`), combined with all inherited ancestor module invariants. |
 | `## Steps` | Yes | Organizes executable operations (sequence, branching, loops, concurrency/cancellation, error handling, rollback). **Nested calls to other algorithms must use standard Markdown relative links `[name](./@path.gnd)`** so the compiler builds an exact call graph. |
 | `## TestSuites` | **Yes** | Declares mandatory test suites and 1:1 test cases verifying this algorithm. |
+| `## Notes` | No | Optional freeform notes for rationale, trade-offs, references, or extra remarks (not linted for language leakage or type references). |
 
 ### 4.3 Language-Agnostic Pseudo-Code & Abstract Types
 

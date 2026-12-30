@@ -108,6 +108,7 @@ export interface ParsedModuleSpec {
   dataStructures: GroundingDataStructureRef[];
   algorithms: GroundingAlgorithmRef[];
   testSuites: TestSuiteSpec[];
+  notes: string;
   sections: string[];
 }
 
@@ -129,6 +130,7 @@ export interface ParsedDataStructureSpec {
   invariants: InvariantItem[];
   refLinks: LinkRef[];
   testSuites: TestSuiteSpec[];
+  notes: string;
   sections: string[];
 }
 
@@ -168,6 +170,7 @@ export interface ParsedAlgorithmSpec {
   stepsRaw: string;
   callLinks: LinkRef[];
   testSuites: TestSuiteSpec[];
+  notes: string;
   sections: string[];
 }
 
@@ -200,6 +203,7 @@ export interface ModuleNode {
   dataStructureIds: string[];
   algorithmIds: string[];
   testSuiteIds: string[];
+  notes: string;
   contentHash: string;
   health: NodeHealth;
   rawContent: string;
@@ -224,6 +228,7 @@ export interface DataStructureNode {
   inheritedInvariantIds: string[];
   usedDataStructureIds: string[];
   testSuiteIds: string[];
+  notes: string;
   contentHash: string;
   fieldsHash: string;
   health: NodeHealth;
@@ -253,6 +258,7 @@ export interface AlgorithmNode {
   calleeIds: string[];
   usedDataStructureIds: string[];
   testSuiteIds: string[];
+  notes: string;
   contentHash: string;
   signatureHash: string;
   health: NodeHealth;
@@ -369,6 +375,7 @@ export interface DataStructureSliceView {
   description: string;
   fields: Array<{ name: string; typeExpr: string; description: string }>;
   invariants: Array<{ id: string; statement: string }>;
+  notes: string;
 }
 
 export interface SubgraphSlice {
@@ -386,6 +393,7 @@ export interface SubgraphSlice {
     signature: SignatureSpec;
     examples: AlgorithmExample[];
     steps: string;
+    notes: string;
     testSuites: Array<{
       name: string;
       target: string;
@@ -404,6 +412,7 @@ export interface SubgraphSlice {
     description: string;
     nonGoals: string[];
     fields: Array<{ name: string; typeExpr: string; description: string }>;
+    notes: string;
     testSuites: Array<{
       name: string;
       target: string;
@@ -414,6 +423,7 @@ export interface SubgraphSlice {
     id: string;
     responsibility: string;
     nonGoals: string[];
+    notes: string;
     dataStructures: DataStructureSliceView[];
     depends: string[];
   } | null;

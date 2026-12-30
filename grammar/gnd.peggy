@@ -159,6 +159,7 @@ Section
   / ExamplesSection
   / StepsSection
   / TestSuitesSection
+  / NotesSection
   / GenericSection
 
 // --- Responsibility ---
@@ -527,6 +528,20 @@ SuiteTarget
 
 TestCaseTitle
   = $(!(":" / "：" / "\n") .)+
+
+// --- Notes (optional freeform section on all node kinds) ---
+
+NotesSection
+  = "##" [ \t]+ ("Notes"i / "Note"i) _ EOL?
+    items:GenericLine*
+    {
+      return {
+        type: 'NotesSection',
+        name: 'Notes',
+        line: location().start.line,
+        raw: items.join('\n'),
+      };
+    }
 
 // --- Generic fallback section ---
 

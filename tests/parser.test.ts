@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseGndSpec } from '../src/core/parser.ts';
+import {
+  buildVccGraph,
+  checkVccGraph,
+  diffGraphs,
+  parseGndSpec,
+  searchGraph,
+  sliceAlgorithmContext,
+} from '../src/core/index.ts';
 
 test('parses valid module spec cleanly', () => {
   const md = `---
@@ -220,4 +227,124 @@ target: src/core/no-desc
   );
   assert.ok(missingDesc.diagnostics.some((d) => d.code === 'ERR_MISSING_SECTION' && d.message.includes('## Description')));
   assert.ok(missingDesc.diagnostics.some((d) => d.code === 'ERR_MISSING_SECTION' && d.message.includes('## Examples')));
+});
+
+test('supports optional ## Notes across module, data-structure, and algorithm without false diagnostics', () => {
+  const modRes = parseGndSpec(
+    `---
+kind: module
+id: app
+target: src/
+language: typescript
+---
+
+## Responsibility
+Root application module.
+
+## Grounding
+- DataStructures:
+  - \`export\` [Item](./#item.gnd): Item record.
+- Algorithms:
+  - \`export\` [process](./@process.gnd): Processes an item.
+
+## Notes
+Architecture rationale: intentionally minimal; can later swap to async queues.
+`,
+    '/repo/arch.gnd',
+    'arch.gnd',
+  );
+  const dsRes = parseGndSpec(
+    `---
+kind: data-structure
+id: app/item
+module: app
+target: src/item
+---
+
+## Description
+Represents a single item.
+
+## Fields
+- \`id\` (\`String\`): Unique identifier.
+
+## Note
+Keep serialized keys stable for backwards compatibility (e.g., JSON / Protobuf).
+`,
+    '/repo/#item.gnd',
+    '#item.gnd',
+  );
+  const algRes = parseGndSpec(
+    `---
+kind: algorithm
+id: app/process
+module: app
+target: src/process
+---
+
+## Description
+Processes one Item and returns its normalized ID.
+
+## Signature
+- Input: \`item: Item\`
+- Output: \`String\`
+- Effects: None.
+
+## Examples
+- Input: \`{ id: "abc" }\`
+- Output: \`"abc"\`
+
+## Steps
+1. Return \`item.id\`.
+
+## TestSuites
+
+### Suite: \`default\` -> \`tests/process\`
+- \`[TC-PROC-01]\` Returns id: item -> item.id
+
+## Notes
+Freeform implementation remark: in TypeScript this may eventually integrate with \`Promise<T>\` or \`await\`, which should not trigger language-leakage warnings here.
+`,
+    '/repo/@process.gnd',
+    '@process.gnd',
+  );
+
+  assert.equal(modRes.diagnostics.length, 0, JSON.stringify(modRes.diagnostics));
+  assert.equal(dsRes.diagnostics.length, 0, JSON.stringify(dsRes.diagnostics));
+  assert.equal(algRes.diagnostics.length, 0, JSON.stringify(algRes.diagnostics));
+  assert.ok(modRes.spec && modRes.spec.kind === 'module');
+  assert.ok(dsRes.spec && dsRes.spec.kind === 'data-structure');
+  assert.ok(algRes.spec && algRes.spec.kind === 'algorithm');
+  assert.match(modRes.spec.notes, /Architecture rationale/);
+  assert.match(dsRes.spec.notes, /backwards compatibility/);
+  assert.match(algRes.spec.notes, /Freeform implementation remark/);
+
+  const graph = buildVccGraph('/repo', [modRes.spec, dsRes.spec, algRes.spec]);
+  const diagnostics = checkVccGraph(graph);
+  assert.equal(diagnostics.length, 0, JSON.stringify(diagnostics));
+
+  const algSlice = sliceAlgorithmContext(graph, 'app/process');
+  assert.ok(algSlice?.algorithm);
+  assert.match(algSlice.algorithm.notes, /Freeform implementation remark/);
+  assert.match(algSlice.owningModule?.notes ?? '', /Architecture rationale/);
+  assert.match(algSlice.usedDataStructures[0]?.notes ?? '', /backwards compatibility/);
+
+  const dsSlice = sliceAlgorithmContext(graph, 'app/item');
+  assert.ok(dsSlice?.dataStructure);
+  assert.match(dsSlice.dataStructure.notes, /backwards compatibility/);
+
+  const hits = searchGraph(graph, { query: 'Protobuf' });
+  assert.ok(hits.some((h) => h.kind === 'data-structure' && h.id === 'app/item'));
+
+  // Editing notes should be detected as a non-breaking diff change
+  const updatedAlgRes = parseGndSpec(
+    algRes.spec.rawContent.replace('Freeform implementation remark', 'Updated remark'),
+    '/repo/@process.gnd',
+    '@process.gnd',
+  );
+  assert.ok(updatedAlgRes.spec);
+  const graph2 = buildVccGraph('/repo', [modRes.spec, dsRes.spec, updatedAlgRes.spec]);
+  const diff = diffGraphs(graph, graph2);
+  assert.equal(diff.algorithms.modified.length, 1);
+  assert.equal(diff.algorithms.modified[0]?.breaking, false);
+  assert.ok(diff.algorithms.modified[0]?.changes.includes('notes'));
 });

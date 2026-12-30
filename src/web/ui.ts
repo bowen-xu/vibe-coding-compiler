@@ -707,6 +707,15 @@ export function renderWebUiHtml(): string {
         }
       }
 
+      if (node.notes) {
+        parts.push(\`
+          <div>
+            <div class="section-label">Notes</div>
+            <div class="card" style="white-space:pre-wrap;">\${esc(node.notes)}</div>
+          </div>
+        \`);
+      }
+
       if (node.inheritedInvariantIds.length) {
         parts.push(\`
           <div>

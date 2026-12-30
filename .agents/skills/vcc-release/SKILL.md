@@ -31,19 +31,14 @@ Before bumping versions:
 
 ## 2. Version Bump & File Update Checklist
 
-### 2.1 Files to Update Manually
+### 2.1 Single Source of Truth (`version.json`) & Manual Edits
 
-Update every file below to the new version `X.Y.Z` (and `vX.Y.Z`):
+Only **two** files need manual edits for a standard release:
 
-1. **`package.json`**
-   - Update `"version": "X.Y.Z"` (single source of truth consumed by `scripts/build.ts`).
-2. **`README.md`**
-   - Top release line: `> **Current Release:** \`vX.Y.Z\` · **GND Language Spec:** \`v0.1\` · **Node.js:** \`>= 20\``
-   - `### Updating Installed Skills`:
-     - `- **Current version**: \`vX.Y.Z\` (\`gnd-spec v0.1\`, Git tag \`vX.Y.Z\`).`
-     - Copy-install example tag reference `(e.g., \`vX.Y.Z\`)`.
-   - Update any changed CLI or skill descriptions if behavior changed.
-3. **`CHANGELOG.md`**
+1. **`version.json`** *(single source of truth consumed by `scripts/build.ts`)*
+   - Update `"vccVersion": "X.Y.Z"`.
+   - If the GND specification version itself changes, also update `"gndSpecVersion"` here and the spec heading in `docs/gnd-spec.md`.
+2. **`CHANGELOG.md`**
    - Prepend a new Keep a Changelog entry at the top:
      ```markdown
      ## [X.Y.Z] - YYYY-MM-DD
@@ -51,23 +46,18 @@ Update every file below to the new version `X.Y.Z` (and `vX.Y.Z`):
      ### Added / Changed / Fixed
      - ...
      ```
-4. **Distributed Skill Entrypoints (`skills/*/SKILL.md`)**
-   - Update version stamps and any newly added or revised rules/examples across all three distributed skills:
-     - `skills/vcc/SKILL.md`
-     - `skills/vcc-build/SKILL.md`
-     - `skills/vcc-log/SKILL.md`
-   - *Note*: Always access these files via their repository-local paths (`skills/*/SKILL.md`), not via symlinked global paths under `~/.gemini/config/skills/`.
-5. **GND Specification Version (`GND_SPEC_VERSION`) — only if the spec itself bumped**
-   - Update `GND_SPEC_VERSION` in `src/core/version.ts`, `gndSpecVersion` in `scripts/build.ts`, the heading in `docs/gnd-spec.md`, and the spec badge in `README.md`.
+
+> `README.md` and `skills/*/SKILL.md` intentionally do **not** hardcode version numbers—they reference `version.json` / `scripts/version.json` directly and need zero manual edits during routine version bumps (update them only when user-facing behavior or CLI usage changes).
 
 ### 2.2 Files Auto-Synced by `npm run build` (`scripts/build.ts`)
 
-Do **not** hand-edit these generated files; run `npm run build` (or `pnpm build`) so `scripts/build.ts` regenerates them deterministically from `package.json`, `grammar/`, `src/`, and `docs/`:
+Do **not** hand-edit these generated/synced files; run `npm run build` (or `pnpm build`) so `scripts/build.ts` regenerates them deterministically from `version.json`, `grammar/`, `src/`, and `docs/`:
 
-- `src/core/version.ts` (`VCC_VERSION` synced from `package.json`)
+- `package.json` (`"version"` synced from `version.json`)
+- `src/core/version.ts` (`VCC_VERSION`, `GND_SPEC_VERSION`, `VCC_REPO_URL` synced from `version.json`)
 - `src/core/generated/gnd-parser.mjs` (compiled from `grammar/gnd.peggy`)
 - `dist/` (local compiled output, gitignored)
-- `skills/vcc/scripts/` (zero-dependency ESM bundle, `vcc.mjs` CLI entrypoint, and `version.json`)
+- `skills/vcc/scripts/` (zero-dependency ESM bundle, `vcc.mjs` CLI entrypoint, and `version.json` copied from root `version.json`)
 - `skills/vcc/references/gnd-spec.md` & `skills/vcc/references/vcc-graph-and-compiler.md` (synced from `docs/`)
 
 ---
@@ -98,7 +88,7 @@ node --test examples/svg-chart-studio/tests/*.test.ts
 python3 -m unittest discover -s examples/svg-chart-studio/tests -v
 ```
 
-Also verify no stale previous-version strings remain in `package.json`, `README.md`, `src/core/version.ts`, `skills/vcc/scripts/version.json`, or `skills/*/SKILL.md` (except historical entries in `CHANGELOG.md`).
+Also verify that `package.json`, `src/core/version.ts`, and `skills/vcc/scripts/version.json` all match `version.json`, and that no hardcoded version numbers were accidentally reintroduced into `README.md` or `skills/*/SKILL.md`.
 
 ---
 
