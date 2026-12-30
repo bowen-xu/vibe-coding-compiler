@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.3.1] - 2026-12-31
+
+### Changed
+- **Slim Git-Tracked `.vcc/lock.json` + Local Deduplicated `.vcc/cache/snapshots.json`**:
+  - Removed inline `snapshot` blobs from `.vcc/lock.json` so committed lockfiles store only deterministic paths and hashes (~10x smaller diffs across repos).
+  - Moved last-locked node snapshots into gitignored `.vcc/cache/snapshots.json` with a top-level deduplicated `invariants` table (and auto-generated `.vcc/cache/.gitignore`), enabling accurate incremental deltas across multiple uncommitted `.gnd` edits while degrading gracefully when absent on fresh clones.
+- **Unified Diff Primitives**: Extracted shared `diffFieldLists`, `diffSignatureDetails`, `diffInvariantMaps`, `diffTestCaseMaps`, and `diffOrderedLines` into `src/core/diff.ts` so `vcc diff` and `vcc slice --incremental` share one canonical diff engine.
+
+### Fixed
+- **Order-Preserving `## Steps` Diff (`diffOrderedLines`)**: Replaced the set-based line diff in `src/core/lock.ts` with a dynamic-programming LCS line diff (with 1-line hunk context) so reordering identical lines in `## Steps` is accurately reported with `-` / `+` markers instead of producing an empty `stepsDiff`.
+- Updated `.gitignore` to ignore nested `**/.vcc/cache/` directories across workspaces and re-locked all three bundled examples.
+
+---
+
 ## [0.3.0] - 2026-12-31
 
 ### Added
