@@ -624,6 +624,23 @@ export function renderWebUiHtml(): string {
 
       // Overview / Details tab
       const parts = [];
+      const statusEntry = state.data.status?.nodes?.find((n) => n.id === node.id);
+      if (statusEntry) {
+        const badgeCls = statusEntry.state === 'CLEAN' || statusEntry.state === 'NOTES_ONLY'
+          ? 'ok'
+          : statusEntry.state === 'DRIFTED'
+            ? 'err'
+            : '';
+        parts.push(\`
+          <div>
+            <div class="section-label">Incremental Build Status</div>
+            <div class="card">
+              <span class="code-badge \${badgeCls}">\${esc(statusEntry.state)}</span>
+              \${statusEntry.reasons.length ? \`<div style="margin-top:6px;color:var(--muted);">\${statusEntry.reasons.map((r) => esc(r)).join('<br/>')}</div>\` : ''}
+            </div>
+          </div>
+        \`);
+      }
       if (node.nodeType === 'module') {
         parts.push(\`
           <div>

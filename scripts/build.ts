@@ -142,5 +142,9 @@ copyFileSync(
   join(ROOT, 'docs', 'vcc-graph-and-compiler.md'),
   join(SKILL_REFS_DIR, 'vcc-graph-and-compiler.md'),
 );
+copyFileSync(
+  join(ROOT, 'docs', 'incremental-build-and-audit.md'),
+  join(SKILL_REFS_DIR, 'incremental-build-and-audit.md'),
+);
 
 console.log(`Built grammar + ${files.length} files to dist/ and skills/vcc/scripts/.`);

@@ -1,3 +1,7 @@
+import {
+  buildIncrementalSliceContext,
+  computeWorkspaceStatus,
+} from './lock.ts';
 import type {
   CompilationPlan,
   CompilationPlanLevel,
@@ -199,31 +203,35 @@ export function searchGraph(graph: VccGraph, options: SearchOptions = {}): Searc
   return hits.sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
 }
 
-export function getWriteFence(graph: VccGraph, nodeId: string): string[] | null {
+export function getWriteFence(
+  graph: VccGraph,
+  nodeId: string,
+  options: { incremental?: boolean } = {},
+): string[] | null {
   const alg = graph.algorithms[nodeId];
-  if (alg) {
-    const paths = new Set<string>([alg.target]);
-    for (const suiteId of alg.testSuiteIds) {
-      const suite = graph.testSuites[suiteId];
-      if (suite) paths.add(suite.target);
-    }
-    return [...paths];
-  }
   const ds = graph.dataStructures[nodeId];
-  if (ds) {
-    const paths = new Set<string>([ds.target]);
-    for (const suiteId of ds.testSuiteIds) {
-      const suite = graph.testSuites[suiteId];
-      if (suite) paths.add(suite.target);
+  const node = alg ?? ds;
+  if (!node) return null;
+
+  if (options.incremental) {
+    const inc = buildIncrementalSliceContext(graph, nodeId);
+    if (inc?.testPolicy.testsReadOnly) {
+      return [node.target];
     }
-    return [...paths];
   }
-  return null;
+
+  const paths = new Set<string>([node.target]);
+  for (const suiteId of node.testSuiteIds) {
+    const suite = graph.testSuites[suiteId];
+    if (suite) paths.add(suite.target);
+  }
+  return [...paths];
 }
 
 export function sliceAlgorithmContext(
   graph: VccGraph,
   nodeId: string,
+  options: { incremental?: boolean } = {},
 ): SubgraphSlice | null {
   const ds = graph.dataStructures[nodeId];
   if (ds) {
@@ -291,7 +299,10 @@ export function sliceAlgorithmContext(
       inheritedInvariants,
       usedDataStructures,
       callees: [],
-      writeFence: getWriteFence(graph, nodeId) ?? [],
+      writeFence: getWriteFence(graph, nodeId, options) ?? [],
+      ...(options.incremental
+        ? { incremental: buildIncrementalSliceContext(graph, nodeId) ?? undefined }
+        : {}),
     };
   }
 
@@ -387,7 +398,10 @@ export function sliceAlgorithmContext(
     inheritedInvariants,
     usedDataStructures,
     callees,
-    writeFence: getWriteFence(graph, nodeId) ?? [],
+    writeFence: getWriteFence(graph, nodeId, options) ?? [],
+    ...(options.incremental
+      ? { incremental: buildIncrementalSliceContext(graph, nodeId) ?? undefined }
+      : {}),
   };
 }
 
@@ -547,7 +561,10 @@ export function computeImpact(graph: VccGraph, nodeId: string): ImpactReport | n
   };
 }
 
-export function computeCompilationPlan(graph: VccGraph): CompilationPlan {
+export function computeCompilationPlan(
+  graph: VccGraph,
+  options: { dirtyOnly?: boolean } = {},
+): CompilationPlan {
   const dsIds = Object.keys(graph.dataStructures).sort();
   const algIds = Object.keys(graph.algorithms).sort();
   const allIds = [...dsIds, ...algIds].sort();
@@ -643,9 +660,59 @@ export function computeCompilationPlan(graph: VccGraph): CompilationPlan {
   }
 
   const cycleNodes = allIds.filter((id) => !scheduled.has(id));
+  if (!options.dirtyOnly || cycleNodes.length > 0) {
+    return {
+      hasCycle: cycleNodes.length > 0,
+      cycleNodes,
+      levels,
+    };
+  }
+
+  const status = computeWorkspaceStatus(graph);
+  const statusById = new Map(status.nodes.map((n) => [n.id, n]));
+  const dirtySet = new Set<string>();
+  const contractWaveQueue: string[] = [];
+
+  for (const entry of status.nodes) {
+    if (entry.dirty) {
+      dirtySet.add(entry.id);
+      if (entry.contractChanged) {
+        contractWaveQueue.push(entry.id);
+      }
+    }
+  }
+
+  // Propagate dirty compilation downstream when a dirty node's public contract changed
+  while (contractWaveQueue.length > 0) {
+    const curr = contractWaveQueue.shift()!;
+    for (const depBy of dependents.get(curr) ?? []) {
+      if (!dirtySet.has(depBy)) {
+        dirtySet.add(depBy);
+        const depEntry = statusById.get(depBy);
+        if (depEntry?.contractChanged) {
+          contractWaveQueue.push(depBy);
+        }
+      }
+    }
+  }
+
+  const dirtyLevels: CompilationPlanLevel[] = [];
+  let dirtyIdx = 0;
+  for (const lvl of levels) {
+    const items = lvl.items.filter((it) => dirtySet.has(it.id));
+    if (items.length === 0) continue;
+    const algorithms = lvl.algorithms.filter((a) => dirtySet.has(a.id));
+    dirtyLevels.push({
+      level: dirtyIdx,
+      items,
+      algorithms,
+    });
+    dirtyIdx += 1;
+  }
+
   return {
-    hasCycle: cycleNodes.length > 0,
-    cycleNodes,
-    levels,
+    hasCycle: false,
+    cycleNodes: [],
+    levels: dirtyLevels,
   };
 }

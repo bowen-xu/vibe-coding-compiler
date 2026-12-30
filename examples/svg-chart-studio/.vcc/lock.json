@@ -1,0 +1,219 @@
+{
+  "lockVersion": "1",
+  "nodes": {
+    "svg-chart-studio/chart/chart-point": {
+      "kind": "data-structure",
+      "moduleId": "svg-chart-studio/chart",
+      "specFile": "gnd/chart/#chart-point.gnd",
+      "specHash": "766f88e378f05bfa",
+      "coreSpecHash": "a1b3d12e79fe896d",
+      "contractHash": "db5c10edf2fe41e4",
+      "testsHash": "4f53cda18c2baa0c",
+      "upstreamContractHashes": {},
+      "targetFile": "src/chart/chart_point.py",
+      "targetHash": "6bd37516647d4583",
+      "testFiles": {},
+      "snapshot": {
+        "visibility": "export",
+        "language": "python",
+        "target": "src/chart/chart_point.py",
+        "description": "Input metric point consumed by the SVG chart renderer.",
+        "nonGoals": [],
+        "fields": [
+          {
+            "name": "label",
+            "typeExpr": "String",
+            "description": "Display label rendered below each chart bar."
+          },
+          {
+            "name": "value",
+            "typeExpr": "Number",
+            "description": "Finite numeric value mapped to bar height and trend polyline."
+          }
+        ],
+        "invariants": [
+          {
+            "id": "INV-CHART-01",
+            "statement": "Input arrays and raw CSV strings must never be mutated in place."
+          },
+          {
+            "id": "INV-CHART-02",
+            "statement": "Non-finite or malformed data points must be filtered safely so generated SVG coordinates never contain `NaN` or `Infinity`."
+          }
+        ],
+        "testSuites": []
+      }
+    },
+    "svg-chart-studio/chart/render-svg-chart": {
+      "kind": "algorithm",
+      "moduleId": "svg-chart-studio/chart",
+      "specFile": "gnd/chart/@render-svg-chart.gnd",
+      "specHash": "086dae417219836a",
+      "coreSpecHash": "01c827fce20dec95",
+      "contractHash": "fade951cbc089807",
+      "testsHash": "88279cf063c01c13",
+      "upstreamContractHashes": {
+        "svg-chart-studio/chart/chart-point": "db5c10edf2fe41e4"
+      },
+      "targetFile": "src/chart/render_svg_chart.py",
+      "targetHash": "269d1fd7ad312bf7",
+      "testFiles": {
+        "tests/test_render_svg_chart.py": "d08b90d28f2c3a31"
+      },
+      "snapshot": {
+        "visibility": "export",
+        "language": "python",
+        "target": "src/chart/render_svg_chart.py",
+        "description": "Computes summary statistics and renders a 760x380 dark-slate vector SVG chart combining rounded bars, a trend polyline, a dashed mean reference line, and KPI badges.",
+        "nonGoals": [],
+        "signature": {
+          "input": "`title: String`, `points: List[ChartPoint]`",
+          "output": "`String` (valid XML SVG document)",
+          "effects": "None (pure function)."
+        },
+        "steps": "1. Filter `points` to entries with non-empty `label` and finite numeric `value` without mutating input; if empty, return a clean empty-state `<svg>` card.\n2. Compute `meanValue`, `maxValue`, and `peakLabel`; XML-escape `title` and every point label.\n3. Map each point onto a `760x380` viewport with rounded vertical bars, a connecting trend `<polyline>`, circular data markers, value labels, a dashed horizontal mean reference line, and header KPI summary text.\n4. Return the complete standalone `<svg xmlns=\"http://www.w3.org/2000/svg\" ...>...</svg>` document.",
+        "invariants": [
+          {
+            "id": "INV-CHART-01",
+            "statement": "Input arrays and raw CSV strings must never be mutated in place."
+          },
+          {
+            "id": "INV-CHART-02",
+            "statement": "Non-finite or malformed data points must be filtered safely so generated SVG coordinates never contain `NaN` or `Infinity`."
+          }
+        ],
+        "examples": [
+          {
+            "input": "`points = [{ label: \"S1\", value: 24 }, { label: \"S2\", value: 36 }]`, `title = \"Sprint Velocity\"`",
+            "output": "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 760 380\">...</svg>` with 2 bars, trend polyline, mean line at `30`, and KPI badges."
+          }
+        ],
+        "testSuites": [
+          {
+            "name": "svg-chart",
+            "target": "tests/test_render_svg_chart.py",
+            "cases": [
+              {
+                "id": "TC-SVG-01",
+                "title": "Renders bars, trend line, and mean badge",
+                "description": "Valid 4-point series produces valid `<svg>` with `<rect>`, `<polyline>`, escaped title, and zero `NaN` tokens."
+              },
+              {
+                "id": "TC-SVG-02",
+                "title": "Handles empty or non-finite input",
+                "description": "Empty or `NaN`-only series returns an empty-state `<svg>` safely without mutating input."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "svg-chart-studio/ingest/data-point": {
+      "kind": "data-structure",
+      "moduleId": "svg-chart-studio/ingest",
+      "specFile": "gnd/ingest/#data-point.gnd",
+      "specHash": "5d3c57d33e0f8c05",
+      "coreSpecHash": "753af930874e103b",
+      "contractHash": "2addf421daef7a41",
+      "testsHash": "4f53cda18c2baa0c",
+      "upstreamContractHashes": {},
+      "targetFile": "src/ingest/data-point.ts",
+      "targetHash": "08b33836a3961ae9",
+      "testFiles": {},
+      "snapshot": {
+        "visibility": "export",
+        "language": "typescript",
+        "target": "src/ingest/data-point.ts",
+        "description": "Validated numeric data point parsed from raw CSV input rows.",
+        "nonGoals": [],
+        "fields": [
+          {
+            "name": "label",
+            "typeExpr": "String",
+            "description": "Category or x-axis label for the data point."
+          },
+          {
+            "name": "value",
+            "typeExpr": "Number",
+            "description": "Finite numeric metric value."
+          }
+        ],
+        "invariants": [
+          {
+            "id": "INV-CHART-01",
+            "statement": "Input arrays and raw CSV strings must never be mutated in place."
+          },
+          {
+            "id": "INV-CHART-02",
+            "statement": "Non-finite or malformed data points must be filtered safely so generated SVG coordinates never contain `NaN` or `Infinity`."
+          }
+        ],
+        "testSuites": []
+      }
+    },
+    "svg-chart-studio/ingest/parse-series": {
+      "kind": "algorithm",
+      "moduleId": "svg-chart-studio/ingest",
+      "specFile": "gnd/ingest/@parse-series.gnd",
+      "specHash": "269252d24a09ee1e",
+      "coreSpecHash": "967f6e5b8d529e32",
+      "contractHash": "ac37ba0908f2a898",
+      "testsHash": "b4dff890ef9b7983",
+      "upstreamContractHashes": {
+        "svg-chart-studio/ingest/data-point": "2addf421daef7a41"
+      },
+      "targetFile": "src/ingest/parse-series.ts",
+      "targetHash": "c00344f5692b423a",
+      "testFiles": {
+        "tests/parse-series.test.ts": "aa994c1bc9f86d96"
+      },
+      "snapshot": {
+        "visibility": "export",
+        "language": "typescript",
+        "target": "src/ingest/parse-series.ts",
+        "description": "Parses raw `label,value` CSV text into a clean list of validated `DataPoint` records while skipping header lines and malformed or non-finite rows.",
+        "nonGoals": [],
+        "signature": {
+          "input": "`csv: String`",
+          "output": "`List[DataPoint]`",
+          "effects": "None (pure function)."
+        },
+        "steps": "1. Split `csv` into trimmed non-empty lines.\n2. Skip the first line if its second column does not parse as a finite number (header row such as `month,requests`).\n3. For each remaining line with `label,rawValue`:\n   - Parse `rawValue` as a number.\n   - Keep the entry only if `label` is non-empty and the parsed `value` is finite.\n4. Return the ordered `List[DataPoint]`.",
+        "invariants": [
+          {
+            "id": "INV-CHART-01",
+            "statement": "Input arrays and raw CSV strings must never be mutated in place."
+          },
+          {
+            "id": "INV-CHART-02",
+            "statement": "Non-finite or malformed data points must be filtered safely so generated SVG coordinates never contain `NaN` or `Infinity`."
+          }
+        ],
+        "examples": [
+          {
+            "input": "`csv = \"sprint,velocity\\nS1,24\\nS2,31\\nbad,NaN\"`",
+            "output": "`[{ label: \"S1\", value: 24 }, { label: \"S2\", value: 31 }]`"
+          }
+        ],
+        "testSuites": [
+          {
+            "name": "ingest",
+            "target": "tests/parse-series.test.ts",
+            "cases": [
+              {
+                "id": "TC-CSV-01",
+                "title": "Parses headered CSV",
+                "description": "Skips header line and extracts finite `{ label, value }` points in order."
+              },
+              {
+                "id": "TC-CSV-02",
+                "title": "Filters malformed rows",
+                "description": "Drops blank lines, `NaN`, `Infinity`, and non-numeric values safely."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

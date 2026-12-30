@@ -471,6 +471,7 @@ export interface SubgraphSlice {
     exportedDataStructures: DataStructureSliceView[];
   }>;
   writeFence: string[];
+  incremental?: IncrementalSliceContext;
 }
 
 export interface ImpactReport {
@@ -532,6 +533,149 @@ export interface CodeAuditEntry {
 export interface CodeAuditReport {
   ok: boolean;
   entries: CodeAuditEntry[];
+  diagnostics: Diagnostic[];
+}
+
+// --- Incremental Build Lockfile & Status (.vcc/lock.json) ---
+
+export type NodeBuildState =
+  | 'CLEAN'
+  | 'NOTES_ONLY'
+  | 'NEW'
+  | 'SPEC_CHANGED'
+  | 'UPSTREAM_CHANGED'
+  | 'CODE_REFINED'
+  | 'DRIFTED';
+
+export interface LockedNodeSnapshot {
+  visibility: Visibility | 'unregistered';
+  language: string;
+  target: string;
+  description: string;
+  nonGoals: string[];
+  signature?: {
+    input: string;
+    output: string;
+    effects: string;
+  };
+  fields?: Array<{
+    name: string;
+    typeExpr: string;
+    description: string;
+  }>;
+  steps?: string;
+  invariants: Array<{ id: string; statement: string }>;
+  examples?: Array<{ input: string; output: string }>;
+  testSuites: Array<{
+    name: string;
+    target: string;
+    cases: Array<{ id: string; title: string; description: string }>;
+  }>;
+}
+
+export interface LockedNodeEntry {
+  kind: 'data-structure' | 'algorithm';
+  moduleId: string;
+  specFile: string;
+  specHash: string;
+  coreSpecHash: string;
+  contractHash: string;
+  testsHash: string;
+  upstreamContractHashes: Record<string, string>;
+  targetFile: string;
+  targetHash: string;
+  testFiles: Record<string, string>;
+  snapshot: LockedNodeSnapshot;
+}
+
+export interface VccLockFile {
+  lockVersion: '1';
+  nodes: Record<string, LockedNodeEntry>;
+}
+
+export interface NodeStatusEntry {
+  id: string;
+  kind: 'data-structure' | 'algorithm';
+  moduleId: string;
+  specFile: string;
+  targetFile: string;
+  state: NodeBuildState;
+  dirty: boolean;
+  contractChanged: boolean;
+  testsChanged: boolean;
+  reasons: string[];
+  changedUpstreams: string[];
+}
+
+export interface WorkspaceStatusReport {
+  lockExists: boolean;
+  lockFile: string;
+  clean: boolean;
+  counts: Record<NodeBuildState, number>;
+  nodes: NodeStatusEntry[];
+  removedLockedNodes: string[];
+  diagnostics: Diagnostic[];
+}
+
+export interface IncrementalSpecDelta {
+  hasPreviousSnapshot: boolean;
+  contractChanged: boolean;
+  descriptionChanged: boolean;
+  stepsChanged: boolean;
+  invariantsChanged: boolean;
+  examplesChanged: boolean;
+  testsChanged: boolean;
+  signatureChanges: string[];
+  fieldsAdded: string[];
+  fieldsRemoved: string[];
+  fieldsModified: string[];
+  invariantsAdded: string[];
+  invariantsRemoved: string[];
+  testCasesAdded: string[];
+  testCasesRemoved: string[];
+  testCasesModified: string[];
+  stepsDiff: string[];
+}
+
+export interface IncrementalUpstreamDelta {
+  id: string;
+  kind: 'data-structure' | 'algorithm';
+  summary: string[];
+}
+
+export interface IncrementalTestPolicy {
+  testsReadOnly: boolean;
+  twoStageRequired: boolean;
+  editableTestFiles: string[];
+  readOnlyTestFiles: string[];
+  rationale: string;
+}
+
+export interface IncrementalSliceContext {
+  mode: 'create' | 'patch';
+  state: NodeBuildState;
+  reasons: string[];
+  specDelta: IncrementalSpecDelta;
+  upstreamDeltas: IncrementalUpstreamDelta[];
+  existingTarget: {
+    path: string;
+    exists: boolean;
+    content?: string;
+  };
+  existingTests: Array<{
+    path: string;
+    exists: boolean;
+    readOnly: boolean;
+    content?: string;
+  }>;
+  testPolicy: IncrementalTestPolicy;
+}
+
+export interface LockWriteReport {
+  ok: boolean;
+  lockFile: string;
+  lockedNodeIds: string[];
+  prunedNodeIds: string[];
   diagnostics: Diagnostic[];
 }
 

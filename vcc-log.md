@@ -1,6 +1,6 @@
 # VCC & GND Improvement Log
 
-This log collects real-world friction points, bugs, grammar gaps, and workflow insights discovered while using **VCC (Vibe Coding Compiler)** and **GND (`.gnd.md`)** on actual projects. Entries are curated via the `vcc-log` skill to drive general, root-cause improvements to the compiler.
+This log collects real-world friction points, bugs, grammar gaps, and workflow insights discovered while using **VCC (Vibe Coding Compiler)** and **GND (`.gnd`)** on actual projects. Entries are curated via the `vcc-log` skill to drive general, root-cause improvements to the compiler.
 
 ## Entries
 
@@ -61,3 +61,34 @@ This log collects real-world friction points, bugs, grammar gaps, and workflow i
 - **Observation**: Running `vcc slice /Users/bowenxu/Codes/Zener zener/core/scheduler/schedule-next` failed with `Algorithm "/Users/bowenxu/Codes/Zener" not found` because `check`/`overview`/`plan` place `[root]` first while `slice` expects `<algorithm-id> [root]`.
 - **Root Cause / Gap**: Reversed positional argument ordering between graph-level commands (`<cmd> [root]`) and node-level commands (`slice <id> [root]`) causes unnecessary invocation errors for both users and LLM agents.
 - **Proposed Improvement**: Accept a uniform `--root <dir>` flag on all subcommands, and when `vcc slice` sees an existing directory path as its first positional argument (or misses a node ID), print a clear usage hint (`vcc slice <algorithm-id> [root]` / `--root <dir>`).
+
+### [2026-12-31] Enforce Hard-Boundary / Soft-Interior Spec-to-Code Mapping, Drift Lockfile & Incremental Build
+- **Category**: `Audit`
+- **Source Project**: `VCC` / `vcc-build` architecture design discussion
+- **Priority**: `P0`
+- **Observation**: Currently `vcc-build` only relies on unidirectional `target:` path declarations and `writeFence` constraints; VCC does not persist a spec-to-code build manifest, embed reverse source headers in generated code, detect untracked orphan files in `src/`, or distinguish stale specs from safe manual code refinements vs. breaking architectural drift.
+- **Root Cause / Gap**: Without deterministic bidirectional binding and a hash-based lockfile, VCC cannot guarantee without an LLM that target code stays aligned with `.gnd` specifications—yet mapping every line of `## Steps` to target code statements would destroy GND's value as an upper-level abstraction.
+- **Proposed Improvement**: Adopt a **Hard-Boundary, Soft-Interior** deterministic contract model (phased rollout):
+  1. **Phase 1 (Language-agnostic core)**:
+     - **Bidirectional file ownership**: Require machine-readable origin headers in generated target/test files (`@gnd-id`, `@gnd-spec`) and flag untracked orphan files under target source directories (with an explicit allowlist for glue/entry files).
+     - **Call-graph lower bound**: In addition to blocking illegal imports (`ERR_ILLEGAL_CODE_IMPORT`), verify that declared nested calls (`[callee](./@b.gnd)`) actually import the callee's target module so agents cannot copy-paste callee logic inline.
+     - **Hash lockfile (`.vcc/lock.json`) & incremental builds**: Record `specHash`, `contractHash` (`signatureHash`/`fieldsHash` + effective `invariants` + `depends`), `targetHash`, and `testHash` per node. Add `vcc status` / `vcc audit` drift classification (`CLEAN`, `STALE`, `CODE_REFINED` for internal edits that still pass all boundary/test checks and can be accepted via `vcc lock`, and `DRIFTED` hard-blocked) plus `vcc plan --dirty` incremental compilation.
+  2. **Phase 2 (Per-language AST & test-runner verification)**:
+     - **Exported API surface AST checks**: Verify target files export the expected `data-structure` fields and `algorithm` entrypoints/visibility while leaving private helpers, internal control flow, and optimizations completely free.
+     - **Executable behavioral binding**: Ingest machine-readable test runner results (JSON/TAP/JUnit) into `vcc audit` to prove every `[TC-xxx]` passed on the latest build, with optional `[INV-xxx]` / `## Examples` traceability checks.
+
+### [2026-12-31] Guard Against Ad-Hoc Boundary-Gaming Code During `vcc-build`
+- **Category**: `Audit`
+- **Source Project**: `VCC` / `vcc-build` architecture design discussion
+- **Priority**: `P1`
+- **Observation**: Under a Hard-Boundary / Soft-Interior compiler model, LLM agents can fall prey to Goodhart's Law—writing ad-hoc hacks solely to pass static boundary checks and fixed tests (e.g., special-casing test inputs, adding dead callee imports, swallowing errors with empty `catch {}`, using type-escape hatches, or smuggling hidden mutable state into a pure algorithm).
+- **Root Cause / Gap**: Static boundary checks alone do not detect structural cheat fingerprints, pure-function side-effect violations, or test-only hardcoding, and workflows that pressure agents to "make the build pass at all costs" incentivize hacks over architecture updates.
+- **Proposed Improvement**: Layer four complementary anti-ad-hoc defenses:
+  1. **Deterministic cheat-fingerprint lints (`vcc audit`)**:
+     - Enforce `Effects: None` purity (flag I/O imports, module-level mutable state, `Date.now()`, `Math.random()` inside pure algorithms as `ERR_UNDECLARED_EFFECT`).
+     - Reject escape hatches (`catch {}`, `as any`, `@ts-ignore`, `# type: ignore`, lint-disable directives) and unused/discarded callee imports.
+     - Warn when unique literal constants from `tests/` or `## Examples` appear hardcoded inside `src/` (`WARN_TEST_LITERAL_IN_SOURCE`).
+     - Flag abnormal cyclomatic/branching complexity spikes relative to spec size (`WARN_COMPLEXITY_SPIKE`).
+  2. **Invariant-driven property-based testing**: Encourage mapping `## Invariants` to randomized property tests so hardcoding against fixed `[TC-xxx]` examples fails deterministically.
+  3. **Frictionless Bubble-Up / Split exits**: Treat stopping with a structured `Bubble-Up Proposal` or `Split Proposal` as a first-class successful outcome when parent contracts genuinely conflict with implementation reality.
+  4. **Scoped 1:1 independent review**: Leverage the small 1-spec-to-1-file surface for optional read-only semantic review (human or independent critic) comparing `## Steps` + `## Invariants` against the target file.

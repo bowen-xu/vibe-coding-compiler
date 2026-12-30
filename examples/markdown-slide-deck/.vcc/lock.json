@@ -1,0 +1,290 @@
+{
+  "lockVersion": "1",
+  "nodes": {
+    "markdown-slide-deck/parser/parse-slides": {
+      "kind": "algorithm",
+      "moduleId": "markdown-slide-deck/parser",
+      "specFile": "gnd/parser/@parse-slides.gnd",
+      "specHash": "c9b5654d75248edf",
+      "coreSpecHash": "0a1df36b1e596d8c",
+      "contractHash": "1320f45d3310e61a",
+      "testsHash": "012ccbc4bee90483",
+      "upstreamContractHashes": {
+        "markdown-slide-deck/parser/slide": "25ea5541c19b253f"
+      },
+      "targetFile": "src/parser/parse-slides.ts",
+      "targetHash": "f440b455d6ddf8a3",
+      "testFiles": {
+        "tests/parse-slides.test.ts": "9c1ea735d1a3f516"
+      },
+      "snapshot": {
+        "visibility": "export",
+        "language": "typescript",
+        "target": "src/parser/parse-slides.ts",
+        "description": "Splits raw `---`-delimited Markdown text into an ordered list of structured `Slide` objects containing titles, subtitles, bullet items, and paragraphs.",
+        "nonGoals": [],
+        "signature": {
+          "input": "`markdown: String`",
+          "output": "`List[Slide]`",
+          "effects": "None (pure function)."
+        },
+        "steps": "1. Normalize line endings to LF and split `markdown` on lines containing only `---` (discarding empty chunks).\n2. For each slide chunk, scan non-empty trimmed lines:\n   - Starts with `# ` and `title` unset -> set `title` to remainder.\n   - Starts with `## ` and `subtitle` unset -> set `subtitle` to remainder.\n   - Starts with `- ` -> append remainder to `bullets`.\n   - Else -> append line to `paragraphs`.\n3. If `title` is empty, default `title` to `\"Untitled Slide\"`.\n4. Return the ordered `List[Slide]`.",
+        "invariants": [
+          {
+            "id": "INV-SLIDE-01",
+            "statement": "All user-provided Markdown text must be HTML-escaped before insertion into HTML output to prevent XSS."
+          },
+          {
+            "id": "INV-SLIDE-02",
+            "statement": "Generated HTML decks must be 100% self-contained single files working offline."
+          }
+        ],
+        "examples": [
+          {
+            "input": "`markdown = \"# Welcome\\n## Intro\\n- Fast\\n---\\n# Summary\\nDone.\"`",
+            "output": "`[{ title: \"Welcome\", subtitle: \"Intro\", bullets: [\"Fast\"], paragraphs: [] }, { title: \"Summary\", bullets: [], paragraphs: [\"Done.\"] }]`"
+          }
+        ],
+        "testSuites": [
+          {
+            "name": "parser",
+            "target": "tests/parse-slides.test.ts",
+            "cases": [
+              {
+                "id": "TC-SLD-01",
+                "title": "Multi-slide parsing",
+                "description": "Splits 2 slides on `---` and extracts `#` title, `##` subtitle, `- ` bullets, and paragraphs."
+              },
+              {
+                "id": "TC-SLD-02",
+                "title": "Fallback title and blank slides",
+                "description": "Ignores empty chunks and assigns `\"Untitled Slide\"` when `#` heading is omitted."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown-slide-deck/parser/slide": {
+      "kind": "data-structure",
+      "moduleId": "markdown-slide-deck/parser",
+      "specFile": "gnd/parser/#slide.gnd",
+      "specHash": "baf8ec6cd5a5feb8",
+      "coreSpecHash": "02de0d3942c5355d",
+      "contractHash": "25ea5541c19b253f",
+      "testsHash": "4f53cda18c2baa0c",
+      "upstreamContractHashes": {},
+      "targetFile": "src/parser/slide.ts",
+      "targetHash": "3e51d2dd419e88fc",
+      "testFiles": {},
+      "snapshot": {
+        "visibility": "export",
+        "language": "typescript",
+        "target": "src/parser/slide.ts",
+        "description": "Structured representation of a single parsed presentation slide.",
+        "nonGoals": [],
+        "fields": [
+          {
+            "name": "title",
+            "typeExpr": "String",
+            "description": "Primary heading text of the slide."
+          },
+          {
+            "name": "subtitle",
+            "typeExpr": "Optional[String]",
+            "description": "Optional secondary heading text."
+          },
+          {
+            "name": "bullets",
+            "typeExpr": "List[String]",
+            "description": "Ordered bullet-point lines belonging to the slide."
+          },
+          {
+            "name": "paragraphs",
+            "typeExpr": "List[String]",
+            "description": "Ordered body text paragraphs belonging to the slide."
+          }
+        ],
+        "invariants": [
+          {
+            "id": "INV-SLIDE-01",
+            "statement": "All user-provided Markdown text must be HTML-escaped before insertion into HTML output to prevent XSS."
+          },
+          {
+            "id": "INV-SLIDE-02",
+            "statement": "Generated HTML decks must be 100% self-contained single files working offline."
+          }
+        ],
+        "testSuites": []
+      }
+    },
+    "markdown-slide-deck/renderer/build-deck-html": {
+      "kind": "algorithm",
+      "moduleId": "markdown-slide-deck/renderer",
+      "specFile": "gnd/renderer/@build-deck-html.gnd",
+      "specHash": "10bc7b89a5daee26",
+      "coreSpecHash": "714a2bb07b813aef",
+      "contractHash": "58d0d0355e415cae",
+      "testsHash": "595b07f8c58e17b6",
+      "upstreamContractHashes": {
+        "markdown-slide-deck/parser/parse-slides": "1320f45d3310e61a",
+        "markdown-slide-deck/theme/get-theme-css": "4ae51b6a4201d45a",
+        "markdown-slide-deck/theme/theme-name": "5e3855d074e764b1"
+      },
+      "targetFile": "src/renderer/build-deck-html.ts",
+      "targetHash": "9ed744de4223e215",
+      "testFiles": {
+        "tests/build-deck-html.test.ts": "98cb8cc6e5588051"
+      },
+      "snapshot": {
+        "visibility": "export",
+        "language": "typescript",
+        "target": "src/renderer/build-deck-html.ts",
+        "description": "Composes parsed presentation slides and theme CSS into a single offline-ready interactive HTML slide deck with HTML escaping and keyboard navigation.",
+        "nonGoals": [],
+        "signature": {
+          "input": "`markdown: String`, `theme: ThemeName`",
+          "output": "`Record { html: String, slideCount: Int }`",
+          "effects": "None (pure function)."
+        },
+        "steps": "1. Call [parse-slides](../parser/@parse-slides.gnd) to extract `slides`.\n2. Call [get-theme-css](../theme/@get-theme-css.gnd) to get `css`.\n3. HTML-escape all titles, subtitles, bullets, and paragraphs (enforcing `[INV-SLIDE-01]`).\n4. Embed slides, CSS, progress bar, Prev/Next buttons, and keyboard navigation (`ArrowRight`/`ArrowLeft`/`Space`) into a single HTML5 document.\n5. Return `{ html, slideCount: slides.length }`.",
+        "invariants": [
+          {
+            "id": "INV-SLIDE-01",
+            "statement": "All user-provided Markdown text must be HTML-escaped before insertion into HTML output to prevent XSS."
+          },
+          {
+            "id": "INV-SLIDE-02",
+            "statement": "Generated HTML decks must be 100% self-contained single files working offline."
+          }
+        ],
+        "examples": [
+          {
+            "input": "`markdown = \"# Hello\\n---\\n# World\"`, `theme = \"midnight\"`",
+            "output": "Self-contained offline HTML presentation with 2 `<section class=\"slide\">` elements, escaped content, and keyboard navigation script."
+          }
+        ],
+        "testSuites": [
+          {
+            "name": "renderer",
+            "target": "tests/build-deck-html.test.ts",
+            "cases": [
+              {
+                "id": "TC-RND-01",
+                "title": "Renders interactive deck",
+                "description": "Produces standalone HTML with `slideCount = 2`, theme CSS, and keyboard navigation script."
+              },
+              {
+                "id": "TC-RND-02",
+                "title": "Escapes HTML injection",
+                "description": "Input containing `<script>alert(1)</script>` is escaped as `&lt;script&gt;` and never emitted raw."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown-slide-deck/theme/get-theme-css": {
+      "kind": "algorithm",
+      "moduleId": "markdown-slide-deck/theme",
+      "specFile": "gnd/theme/@get-theme-css.gnd",
+      "specHash": "75dcf1557148e44d",
+      "coreSpecHash": "9cb889eac72a7f51",
+      "contractHash": "4ae51b6a4201d45a",
+      "testsHash": "19edd05c1018dcf5",
+      "upstreamContractHashes": {
+        "markdown-slide-deck/theme/theme-name": "5e3855d074e764b1"
+      },
+      "targetFile": "src/theme/get-theme-css.ts",
+      "targetHash": "1ddd09a288e62a7f",
+      "testFiles": {
+        "tests/get-theme-css.test.ts": "afc7b684897cc045"
+      },
+      "snapshot": {
+        "visibility": "export",
+        "language": "typescript",
+        "target": "src/theme/get-theme-css.ts",
+        "description": "Returns a complete, self-contained CSS stylesheet for the requested presentation deck visual theme (`midnight` or `paper`).",
+        "nonGoals": [],
+        "signature": {
+          "input": "`theme: ThemeName`",
+          "output": "`String` (complete CSS stylesheet)",
+          "effects": "None (pure function)."
+        },
+        "steps": "1. Select color tokens for `midnight` (dark slate canvas, crisp white text, blue accent) or `paper` (warm light canvas, ink text, indigo accent).\n2. Return a self-contained CSS string styling `.deck`, `.slide`, `.slide.active`, typography, bullet lists, progress bar, and footer controls.",
+        "invariants": [
+          {
+            "id": "INV-SLIDE-01",
+            "statement": "All user-provided Markdown text must be HTML-escaped before insertion into HTML output to prevent XSS."
+          },
+          {
+            "id": "INV-SLIDE-02",
+            "statement": "Generated HTML decks must be 100% self-contained single files working offline."
+          }
+        ],
+        "examples": [
+          {
+            "input": "`theme = \"midnight\"`",
+            "output": "Self-contained CSS stylesheet string defining dark-slate slide deck layout, typography, and progress bar styles."
+          }
+        ],
+        "testSuites": [
+          {
+            "name": "theme",
+            "target": "tests/get-theme-css.test.ts",
+            "cases": [
+              {
+                "id": "TC-THM-01",
+                "title": "Midnight theme CSS",
+                "description": "Returns dark background variables and `.slide.active` rules without external URLs."
+              },
+              {
+                "id": "TC-THM-02",
+                "title": "Paper theme CSS",
+                "description": "Returns distinct light palette variables for `paper`."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown-slide-deck/theme/theme-name": {
+      "kind": "data-structure",
+      "moduleId": "markdown-slide-deck/theme",
+      "specFile": "gnd/theme/#theme-name.gnd",
+      "specHash": "901db0647880577f",
+      "coreSpecHash": "10f31a1de19b28fc",
+      "contractHash": "5e3855d074e764b1",
+      "testsHash": "4f53cda18c2baa0c",
+      "upstreamContractHashes": {},
+      "targetFile": "src/theme/theme-name.ts",
+      "targetHash": "c211228eac90799d",
+      "testFiles": {},
+      "snapshot": {
+        "visibility": "export",
+        "language": "typescript",
+        "target": "src/theme/theme-name.ts",
+        "description": "Named visual theme identifier supported by the presentation deck stylesheet generator.",
+        "nonGoals": [],
+        "fields": [
+          {
+            "name": "value",
+            "typeExpr": "String",
+            "description": "One of the supported built-in palette identifiers (`\"midnight\"` or `\"paper\"`)."
+          }
+        ],
+        "invariants": [
+          {
+            "id": "INV-SLIDE-01",
+            "statement": "All user-provided Markdown text must be HTML-escaped before insertion into HTML output to prevent XSS."
+          },
+          {
+            "id": "INV-SLIDE-02",
+            "statement": "Generated HTML decks must be 100% self-contained single files working offline."
+          }
+        ],
+        "testSuites": []
+      }
+    }
+  }
+}

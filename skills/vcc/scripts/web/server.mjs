@@ -44,6 +44,7 @@ export function createWebRouteResolver(options                                  
       graph: result.graph,
       diagnostics: result.diagnostics,
       audit: result.audit ?? null,
+      status: result.status ?? null,
       plan,
     };
   };
@@ -65,8 +66,9 @@ export function createWebRouteResolver(options                                  
 
     if (url.pathname === '/api/slice') {
       const id = url.searchParams.get('id') ?? '';
+      const incremental = url.searchParams.get('incremental') === '1';
       const snap = currentSnapshot();
-      const slice = sliceAlgorithmContext(snap.graph, id);
+      const slice = sliceAlgorithmContext(snap.graph, id, { incremental });
       if (!slice) {
         return {
           statusCode: 404,

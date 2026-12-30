@@ -16,26 +16,28 @@ The VCC compiler sits between **GND (`.gnd`)** specifications and target source 
 
 ## 2. Internal Graph Representation (`VccGraph`)
 
-`VccGraph` captures the entire system using **4 node types** and **5 directed edge types**:
+`VccGraph` captures the entire system using **5 node types** and **6 directed edge types**:
 
 ### 2.1 Node Types
 
 | Node Type | Source | Key Properties |
 | --- | --- | --- |
-| `ModuleNode` | `kind: module` | `id`, `filePath`, `targetDir`, `responsibility`, `nonGoals`, `data[]`, `depends[]`, `limits`, `status` |
-| `AlgorithmNode` | `kind: algorithm` | `id`, `moduleId`, `filePath`, `targetFile`, `visibility` (`export` \| `internal`), `signature`, `steps`, `recursive`, `limits`, `metrics` (e.g., LOC), `status` |
-| `InvariantNode` | `[INV-xxx]` entries | `id`, `ownerId`, `statement`, `inheritedBy[]` |
-| `TestSuiteNode` / `TestCaseNode` | `## TestSuites` | `suiteName`, `targetTestFile`, `tcId`, `title`, `description`, `lastResult` (`passed` \| `failed` \| `missing` \| `skipped`) |
+| `ModuleNode` | `kind: module` (`arch.gnd` / `module.gnd`) | `id`, `relPath`, `target`, `language`, `responsibility`, `nonGoals`, `depends[]`, `limits`, `health` |
+| `DataStructureNode` | `kind: data-structure` (`#<name>.gnd`) | `id`, `name`, `moduleId`, `visibility` (`export` \| `internal`), `target`, `language`, `description`, `fields[]`, `fieldsHash`, `health` |
+| `AlgorithmNode` | `kind: algorithm` (`@<name>.gnd`) | `id`, `moduleId`, `visibility` (`export` \| `internal`), `target`, `language`, `description`, `signature`, `examples[]`, `stepsRaw`, `recursive`, `limits`, `signatureHash`, `health` |
+| `InvariantNode` | `[INV-xxx]` entries | `id`, `ownerId`, `ownerKind`, `statement` |
+| `TestSuiteNode` / `TestCaseNode` | `## TestSuites` | `name`, `target`, `id`, `title`, `description`, `status` (`passed` \| `failed` \| `missing` \| `skipped` \| `unknown`) |
 
 ### 2.2 Edge Types
 
 | Edge Type | Direction | Semantics |
 | --- | --- | --- |
-| `CONTAINS` | `Module -> Submodule` | Hierarchical architecture tree (drives collapsible compound views and invariant inheritance). |
-| `GROUNDS` | `Module -> Algorithm` | Connects a module to the concrete algorithms implementing it; carries `visibility: export \| internal`. |
+| `CONTAINS` | `Module -> Submodule` | Hierarchical architecture tree (drives collapsible compound views and invariant/language inheritance). |
+| `GROUNDS` | `Module -> DataStructure / Algorithm` | Connects a module to the concrete data structures and algorithms implementing it; carries `visibility: export \| internal`. |
 | `DEPENDS` | `Module -> Module` | Declared module dependency allowlist; statically checked to remain a DAG. |
-| `CALLS` | `Algorithm -> Algorithm` | Nested algorithm invocations extracted from `## Steps` links (and cross-checked against actual code imports to surface illegal violation edges). |
-| `VERIFIES` | `TestSuite / TestCase -> Algorithm / Module` | Links every specification test artifact to the node it verifies. |
+| `USES` | `Algorithm / DataStructure -> DataStructure` | Explicit link or named PascalCase type dependency checked against module `depends` and `export` visibility. |
+| `CALLS` | `Algorithm -> Algorithm` | Nested algorithm invocations extracted from `## Steps` links (and cross-checked against actual code imports in both directions). |
+| `VERIFIES` | `TestSuite / TestCase -> Node` | Links every specification test artifact to the node it verifies. |
 
 ### 2.3 WebUI Visualization Model
 
@@ -102,21 +104,28 @@ Like production programming language toolchains (`gofmt`, `buf breaking`, `tsser
 - `vcc rename <old-id> <new-id> [--dry-run]`: Atomically renames a module or algorithm, moves files/directories, updates `id`/`module`/`depends`, and rewrites all relative `.gnd` links.
 - `vcc fmt [--check]`: Deterministically formats `.gnd` frontmatter key order, sorted `depends`, and section spacing.
 
+### 3.8 Incremental Compilation & Lockfile (`status`, `plan --dirty`, `slice --incremental`, `lock`)
+To avoid expensive full-workspace recompilation while keeping spec-to-code state tracked deterministically across any target programming language, VCC implements a language-agnostic incremental engine (documented in full in [incremental-build-and-audit.md](incremental-build-and-audit.md)):
+- **Committed Build Lockfile (`.vcc/lock.json`)**: Records per-node `specHash`, `coreSpecHash`, `contractHash`, `testsHash`, `upstreamContractHashes`, `targetHash`, `testFiles`, and a compact `snapshot` via `vcc lock`.
+- **Deterministic Incremental State Machine (`vcc status` & `vcc plan --dirty`)**: Classifies nodes into `CLEAN`, `NOTES_ONLY`, `NEW`, `SPEC_CHANGED`, `UPSTREAM_CHANGED`, `CODE_REFINED` (`WARN_CODE_REFINED`), and `DRIFTED`, pruning unchanged nodes and callers whose upstream `contractHash` did not change.
+- **Delta Context & Player/Referee Separation (`vcc slice --incremental`)**: Attaches exact `specDelta`, `upstreamDeltas`, and `existingTarget` for surgical code patching, and automatically locks existing unchanged test files read-only (`testsReadOnly: true`) so code edits cannot weaken test assertions.
+
 ---
 
-## 4. Planned Compiler Package Architecture
+## 4. Compiler Package Architecture
 
-The repository is structured as a modular TypeScript monorepo (`pnpm` workspace) with strict unidirectional dependencies:
+The repository is structured as a modular TypeScript package with strict unidirectional dependencies:
 
 1. **`src/core`** (pure deterministic engine; zero UI and zero LLM runtime dependencies):
-   - `parser`: Parses `.gnd` frontmatter and Markdown AST into typed spec records.
+   - `parser`: Parses `.gnd` frontmatter and sections via the Peggy PEG grammar into typed spec records.
    - `graph`: Builds and serializes `VccGraph` (nodes, edges, inherited invariants, content hashes, logical target & suite resolution).
    - `checker`: Runs all syntax, grounding, DAG, visibility, cross-module type reference, language-leakage, and `TestSuites` checks; produces structured diagnostics.
-   - `query`: Implements `overview`, `search`, `slice`, `impact`, and topological `plan`.
+   - `audit`: Audits generated target code (existence, `maxLines` bloat, illegal imports, and 1:1 `[TC-xxx]` test verification).
+   - `lock`: Manages `.vcc/lock.json`, computes language-agnostic `vcc status`, dirty-only `vcc plan --dirty`, incremental `specDelta` / `upstreamDeltas` / `testPolicy` context slices, and `vcc lock` sealing.
+   - `query`: Implements `overview`, `search`, `slice`, `impact`, `fence`, and topological `plan`.
    - `diff`: Computes semantic architecture diffs (`vcc diff`) against Git refs or baseline graph snapshots.
    - `tooling`: Implements `vcc refs`, atomic `vcc rename`, and canonical `vcc fmt`.
-   - `audit`: Audits generated target code (imports vs. graph edges, `maxLines` bloat check, 1:1 `[TC-xxx]` presence and pass verification, drift detection).
 2. **`src/cli.ts`**:
-   - Human- and agent-friendly CLI with uniform `--root <dir>` support (`check`, `audit`, `graph`, `overview`, `search`, `slice`, `impact`, `plan`, `fence`, `diff`, `refs`, `rename`, `fmt`, `serve`, `version`), ready to be wrapped as an MCP server.
+   - Human- and agent-friendly CLI with uniform `--root <dir>` support (`check`, `audit`, `status`, `lock`, `graph`, `overview`, `search`, `slice`, `impact`, `plan`, `fence`, `diff`, `refs`, `rename`, `fmt`, `serve`, `version`).
 3. **`src/web`**:
    - Interactive WebUI served by `vcc serve`, watching `.gnd` changes in real time and rendering the zoomable compound `VccGraph` alongside a synchronized spec/diagnostics inspector.

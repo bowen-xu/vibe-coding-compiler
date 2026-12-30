@@ -12,7 +12,7 @@ description: >-
 
 Use this skill to design, evolve, validate, navigate, refactor, diff, and visualize projects specified in **GND (Grounded Natural Description Language, `.gnd`)** using the bundled zero-dependency **VCC** compiler.
 
-Before authoring or editing any `.gnd` file for the first time in a conversation, read [references/gnd-spec.md](references/gnd-spec.md).
+Before authoring or editing any `.gnd` file for the first time in a conversation, read [references/gnd-spec.md](references/gnd-spec.md). For incremental compilation, `.vcc/lock.json`, and hard-boundary audit rules, see [references/incremental-build-and-audit.md](references/incremental-build-and-audit.md).
 
 ## Non-Negotiable Guardrails
 
@@ -106,13 +106,15 @@ All subcommands accept `--root <dir>` uniformly:
 | Command | Purpose |
 | --- | --- |
 | `check [root] [--root dir] [--json]` | Parse `.gnd` via Peggy grammar and check all static graph, naming, type, and leakage rules |
-| `audit [root] [--root dir] [--json]` | Check specs + audit source LOC, imports, and 1:1 `[TC-xxx]` tests |
+| `audit [root] [--root dir] [--json]` | Check specs + audit source LOC, imports, 1:1 `[TC-xxx]` tests, and lockfile drift warnings |
+| `status [root] [--root dir] [--json]` | Inspect incremental build & lockfile drift status (`CLEAN`, `NOTES_ONLY`, `NEW`, `SPEC_CHANGED`, `UPSTREAM_CHANGED`, `CODE_REFINED`, `DRIFTED`) |
+| `lock [node-id...] [--root dir] [--json]` | Seal verified spec, contract, target, and test hashes into `.vcc/lock.json` |
 | `overview [root] [--root dir] [--depth N] [--json]` | Progressive module hierarchy overview with effective languages |
-| `search [query] [--root dir] [--kind K] [--exported] [--json]` | Search modules, algorithms, invariants, or test cases |
-| `slice <alg-id> [root] [--root dir] [--json]` | Minimal compilation context + inherited invariants + `writeFence` |
-| `fence <alg-id> [root] [--root dir] [--json]` | Output writable file allowlist for an algorithm |
-| `impact <node-id> [root] [--root dir] [--json]` | Compute downstream affected modules, algorithms, and `[TC-xxx]` |
-| `plan [root] [--root dir] [--json]` | Compute topological compilation levels |
+| `search [query] [--root dir] [--kind K] [--exported] [--json]` | Search modules, data structures, algorithms, invariants, or test cases |
+| `slice <node-id> [root] [--root dir] [--incremental] [--json]` | Minimal compilation context + incremental `specDelta`/`upstreamDeltas`/`testPolicy` + `writeFence` |
+| `fence <node-id> [root] [--root dir] [--incremental] [--json]` | Output writable file allowlist (strips read-only test files under `--incremental`) |
+| `impact <node-id> [root] [--root dir] [--json]` | Compute downstream affected modules, data structures, algorithms, and `[TC-xxx]` |
+| `plan [root] [--root dir] [--dirty] [--json]` | Compute topological compilation levels (`--dirty` prunes up-to-date nodes) |
 | `diff [root] [--root dir] [--base ref\|graph.json] [--json]` | Semantic architecture diff vs Git ref or baseline graph JSON |
 | `refs <symbol> [root] [--root dir] [--json]` | Find definitions and references for a module, algorithm, invariant, or `## Data` type |
 | `rename <old-id> <new-id> [root] [--root dir] [--dry-run] [--json]` | Atomically rename a module/algorithm, move files, and rewrite all `.gnd` links |

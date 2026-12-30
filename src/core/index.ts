@@ -2,8 +2,14 @@ import { auditWorkspaceCode } from './audit.ts';
 import type { AuditOptions } from './audit.ts';
 import { checkVccGraph } from './checker.ts';
 import { buildVccGraph } from './graph.ts';
+import { computeWorkspaceStatus } from './lock.ts';
 import { loadWorkspaceSpecs } from './workspace.ts';
-import type { CodeAuditReport, Diagnostic, VccGraph } from './types.ts';
+import type {
+  CodeAuditReport,
+  Diagnostic,
+  VccGraph,
+  WorkspaceStatusReport,
+} from './types.ts';
 
 export * from './types.ts';
 export * from './type-refs.ts';
@@ -12,8 +18,9 @@ export * from './parser.ts';
 export * from './workspace.ts';
 export * from './graph.ts';
 export * from './checker.ts';
-export * from './query.ts';
 export * from './audit.ts';
+export * from './lock.ts';
+export * from './query.ts';
 export * from './diff.ts';
 export * from './tooling.ts';
 
@@ -22,6 +29,7 @@ export interface CompileWorkspaceResult {
   graph: VccGraph;
   diagnostics: Diagnostic[];
   audit?: CodeAuditReport;
+  status?: WorkspaceStatusReport;
 }
 
 export function compileWorkspace(
@@ -33,12 +41,26 @@ export function compileWorkspace(
   const specDiagnostics = checkVccGraph(graph);
 
   let audit: CodeAuditReport | undefined;
+  let status: WorkspaceStatusReport | undefined;
   let allDiagnostics = [...specDiagnostics];
 
   if (options.audit) {
     audit = auditWorkspaceCode(graph, options.auditOptions);
-    allDiagnostics = [...specDiagnostics, ...audit.diagnostics];
+    status = computeWorkspaceStatus(graph, {
+      audit,
+      auditOptions: options.auditOptions,
+    });
+    allDiagnostics = [...specDiagnostics, ...audit.diagnostics, ...status.diagnostics];
     graph.diagnostics = allDiagnostics;
+
+    for (const diag of status.diagnostics) {
+      if (diag.severity === 'warning' && diag.nodeId) {
+        const alg = graph.algorithms[diag.nodeId];
+        if (alg && alg.health === 'healthy') alg.health = 'warning';
+        const ds = graph.dataStructures[diag.nodeId];
+        if (ds && ds.health === 'healthy') ds.health = 'warning';
+      }
+    }
   }
 
   return {
@@ -46,5 +68,6 @@ export function compileWorkspace(
     graph,
     diagnostics: allDiagnostics,
     audit,
+    status,
   };
 }

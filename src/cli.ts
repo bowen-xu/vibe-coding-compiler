@@ -12,6 +12,7 @@ import {
   getVccVersionInfo,
   getWriteFence,
   loadBaselineGraph,
+  lockWorkspace,
   renameWorkspaceNode,
   searchGraph,
   sliceAlgorithmContext,
@@ -165,15 +166,20 @@ function printHelp(): void {
 
 Usage:
   vcc check [root] [--root dir] [--json]                         Validate .gnd specs and graph rules
-  vcc audit [root] [--root dir] [--test-results file] [--json]   Validate specs + audit target code & 1:1 tests
+  vcc audit [root] [--root dir] [--test-results file] [--json]   Validate specs + audit target code, 1:1 tests & lock drift
+  vcc status [root] [--root dir] [--json]                        Show incremental build & lockfile drift status
+  vcc lock [node-id...] [--root dir] [--test-results file] [--json]
+                                                                 Seal verified spec & target hashes into .vcc/lock.json
   vcc graph [root] [--root dir] [--audit]                        Emit canonical VccGraph JSON
   vcc overview [root] [--root dir] [--depth N] [--json]          Progressive module hierarchy overview
   vcc search [query] [--root dir] [--kind K] [--exported] [--json]
                                                                  Search modules, algorithms, invariants, testcases
-  vcc slice <algorithm-id> [root] [--root dir] [--json]          Extract minimal context slice & write fence
+  vcc slice <node-id> [root] [--root dir] [--incremental] [--json]
+                                                                 Extract minimal context slice (+ delta & test policy)
   vcc impact <node-id> [root] [--root dir] [--json]              Compute downstream blast radius
-  vcc plan [root] [--root dir] [--json]                          Compute topological compilation levels
-  vcc fence <algorithm-id> [root] [--root dir] [--json]          Output writable file allowlist for an algorithm
+  vcc plan [root] [--root dir] [--dirty] [--json]                Compute topological compilation levels (--dirty for incremental)
+  vcc fence <node-id> [root] [--root dir] [--incremental] [--json]
+                                                                 Output writable file allowlist for a node
   vcc diff [root] [--root dir] [--base ref|graph.json] [--json]  Semantic architecture diff vs Git ref or baseline JSON
   vcc refs <symbol> [root] [--root dir] [--json]                 Find definitions & references (node, invariant, or type)
   vcc rename <old-id> <new-id> [root] [--root dir] [--dry-run] [--json]
@@ -258,6 +264,7 @@ export async function runCli(argv: string[]): Promise<number> {
             ok: result.ok,
             diagnostics: result.diagnostics,
             audit: result.audit,
+            status: result.status,
           },
           null,
           2,
@@ -267,6 +274,65 @@ export async function runCli(argv: string[]): Promise<number> {
       console.log(formatDiagnostics(result.diagnostics));
     }
     return result.ok ? 0 : 1;
+  }
+
+  if (command === 'status') {
+    const dir = resolveDir(0);
+    const result = compileWorkspace(dir, { audit: true });
+    const status = result.status!;
+    if (asJson) {
+      console.log(JSON.stringify(status, null, 2));
+    } else {
+      console.log(
+        `Lockfile: ${status.lockFile} (${status.lockExists ? 'present' : 'not created yet'}) · Workspace: ${status.clean ? 'CLEAN' : 'DIRTY'}`,
+      );
+      for (const n of status.nodes) {
+        const reasonSuffix = n.reasons.length > 0 ? ` — ${n.reasons.join(' ')}` : '';
+        console.log(`  [${n.state}] ${n.kind === 'data-structure' ? '#' : '@'}${n.id} (${n.targetFile})${reasonSuffix}`);
+      }
+      for (const removed of status.removedLockedNodes) {
+        console.log(`  [REMOVED_IN_SPEC] ${removed}`);
+      }
+    }
+    return result.ok ? 0 : 1;
+  }
+
+  if (command === 'lock') {
+    const hasExplicitRoot = typeof flags.root === 'string' || typeof flags.dir === 'string';
+    let dir: string;
+    let nodeIds: string[];
+    if (!hasExplicitRoot && positionals.length === 1 && isExistingDirectory(positionals[0]!)) {
+      dir = resolve(positionals[0]!);
+      nodeIds = [];
+    } else {
+      dir = resolveDir(-1);
+      nodeIds = [...positionals];
+    }
+
+    let testResults: Record<string, 'passed' | 'failed'> | undefined;
+    if (typeof flags['test-results'] === 'string') {
+      testResults = JSON.parse(readFileSync(resolve(flags['test-results']), 'utf8')) as Record<
+        string,
+        'passed' | 'failed'
+      >;
+    }
+
+    const compiled = compileWorkspace(dir);
+    const report = lockWorkspace(compiled.graph, {
+      nodeIds,
+      specDiagnostics: compiled.diagnostics,
+      auditOptions: { testResults },
+    });
+    if (asJson) {
+      console.log(JSON.stringify(report, null, 2));
+    } else if (!report.ok) {
+      console.error(formatDiagnostics(report.diagnostics));
+    } else {
+      console.log(
+        `Locked ${report.lockedNodeIds.length} node(s) in ${report.lockFile}${report.prunedNodeIds.length > 0 ? ` (pruned ${report.prunedNodeIds.length} removed node(s))` : ''}.`,
+      );
+    }
+    return report.ok ? 0 : 1;
   }
 
   if (command === 'graph') {
@@ -319,14 +385,16 @@ export async function runCli(argv: string[]): Promise<number> {
   if (command === 'slice') {
     const algId = positionals[0];
     if (!algId) {
-      console.error('Usage: vcc slice <algorithm-id> [root] [--root dir] [--json]');
+      console.error('Usage: vcc slice <node-id> [root] [--root dir] [--incremental] [--json]');
       return 2;
     }
     const dir = resolveDir(1);
     const result = compileWorkspace(dir);
-    const slice = sliceAlgorithmContext(result.graph, algId);
+    const slice = sliceAlgorithmContext(result.graph, algId, {
+      incremental: flags.incremental === true,
+    });
     if (!slice) {
-      reportMissingNodeWithDirHint('slice', 'algorithm-id', algId, positionals[1]);
+      reportMissingNodeWithDirHint('slice', 'node-id', algId, positionals[1]);
       return 1;
     }
     console.log(JSON.stringify(slice, null, 2));
@@ -336,14 +404,16 @@ export async function runCli(argv: string[]): Promise<number> {
   if (command === 'fence') {
     const algId = positionals[0];
     if (!algId) {
-      console.error('Usage: vcc fence <algorithm-id> [root] [--root dir] [--json]');
+      console.error('Usage: vcc fence <node-id> [root] [--root dir] [--incremental] [--json]');
       return 2;
     }
     const dir = resolveDir(1);
     const result = compileWorkspace(dir);
-    const fence = getWriteFence(result.graph, algId);
+    const fence = getWriteFence(result.graph, algId, {
+      incremental: flags.incremental === true,
+    });
     if (!fence) {
-      reportMissingNodeWithDirHint('fence', 'algorithm-id', algId, positionals[1]);
+      reportMissingNodeWithDirHint('fence', 'node-id', algId, positionals[1]);
       return 1;
     }
     if (asJson) {
@@ -374,12 +444,15 @@ export async function runCli(argv: string[]): Promise<number> {
   if (command === 'plan') {
     const dir = resolveDir(0);
     const result = compileWorkspace(dir);
-    const plan = computeCompilationPlan(result.graph);
+    const dirtyOnly = flags.dirty === true;
+    const plan = computeCompilationPlan(result.graph, { dirtyOnly });
     if (asJson) {
       console.log(JSON.stringify(plan, null, 2));
     } else {
       if (plan.hasCycle) {
         console.log(`CYCLE DETECTED: ${plan.cycleNodes.join(', ')}`);
+      } else if (plan.levels.length === 0) {
+        console.log(dirtyOnly ? 'OK: 0 dirty nodes to compile (workspace is up to date).' : '(no compilable nodes)');
       }
       for (const lvl of plan.levels) {
         console.log(
