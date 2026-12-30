@@ -1,0 +1,15 @@
+---
+kind: data-structure
+id: markdown-slide-deck/parser/slide
+module: markdown-slide-deck/parser
+target: src/parser/slide
+---
+
+## Description
+Structured representation of a single parsed presentation slide.
+
+## Fields
+- `title` (`String`): Primary heading text of the slide.
+- `subtitle` (`Optional<String>`): Optional secondary heading text.
+- `bullets` (`List<String>`): Ordered bullet-point lines belonging to the slide.
+- `paragraphs` (`List<String>`): Ordered body text paragraphs belonging to the slide.

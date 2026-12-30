@@ -150,6 +150,8 @@ SectionHeading
 
 Section
   = ResponsibilitySection
+  / DescriptionSection
+  / FieldsSection
   / DataSection
   / InvariantsSection
   / GroundingSection
@@ -180,7 +182,74 @@ ResponsibilityItem
   / !SectionHeading line:NonEmptyLine
     { return { type: 'TextLine', text: line.trim(), line: location().start.line }; }
 
-// --- Data ---
+// --- Description (data-structure) ---
+
+DescriptionSection
+  = "##" [ \t]+ "Description"i _ EOL?
+    items:ResponsibilityItem*
+    {
+      return {
+        type: 'DescriptionSection',
+        name: 'Description',
+        line: location().start.line,
+        items: items.filter(Boolean),
+      };
+    }
+
+// --- Fields (data-structure) ---
+
+FieldsSection
+  = "##" [ \t]+ "Fields"i _ EOL?
+    items:FieldItem*
+    {
+      return {
+        type: 'FieldsSection',
+        name: 'Fields',
+        line: location().start.line,
+        items: items.filter(Boolean),
+      };
+    }
+
+FieldItem
+  = !SectionHeading BlankLine { return null; }
+  / !SectionHeading FencedCodeBlock { return null; }
+  / !SectionHeading _ "-" _ name:InlineCodeOrIdent typePart:(_ "(" parts:FieldParenPart+ ")")? _ Colon _ descParts:StepsInlinePart* EOL?
+    {
+      const typeParts = typePart ? typePart[2] : [];
+      const typeRaw = typeParts.map((p) => p.raw).join('').trim();
+      const descRaw = descParts.map((p) => p.raw).join('').trim();
+      const links = [
+        ...typeParts.filter((p) => p.type === 'Link'),
+        ...descParts.filter((p) => p.type === 'Link'),
+      ];
+      return {
+        type: 'FieldEntry',
+        name,
+        typeExpr: stripBackticks(typeRaw),
+        description: descRaw,
+        links,
+        line: location().start.line,
+      };
+    }
+  / !SectionHeading _ "-" _ raw:$[^\n]+ EOL?
+    {
+      return {
+        type: 'InvalidFieldEntry',
+        raw: '- ' + raw.trim(),
+        line: location().start.line,
+      };
+    }
+  / !SectionHeading NonEmptyLine { return null; }
+
+FieldParenPart
+  = link:MarkdownLink
+    { return { type: 'Link', label: link.label, link: link.link, raw: link.raw, line: location().start.line }; }
+  / ch:$[^\n\)\[]+
+    { return { type: 'Text', raw: ch }; }
+  / "["
+    { return { type: 'Text', raw: '[' }; }
+
+// --- Data (deprecated in module; kept to emit clear migration diagnostic) ---
 
 DataSection
   = "##" [ \t]+ "Data"i _ EOL?
@@ -269,6 +338,8 @@ GroundingItem
   = !SectionHeading BlankLine { return null; }
   / !SectionHeading ("-" _ / "###" _)? "Submodules"i _ Colon? _ EOL?
     { return { type: 'GroundingGroup', group: 'submodules', line: location().start.line }; }
+  / !SectionHeading ("-" _ / "###" _)? ("DataStructures"i / "Data Structures"i / "Data-Structures"i) _ Colon? _ EOL?
+    { return { type: 'GroundingGroup', group: 'data-structures', line: location().start.line }; }
   / !SectionHeading ("-" _ / "###" _)? "Algorithms"i _ Colon? _ EOL?
     { return { type: 'GroundingGroup', group: 'algorithms', line: location().start.line }; }
   / !SectionHeading _ "-" _ vis:VisibilityToken _ link:MarkdownLink desc:(_ Colon _ $[^\n]+)? EOL?
@@ -318,10 +389,12 @@ SignatureSection
 
 SignatureItem
   = !SectionHeading BlankLine { return null; }
-  / !SectionHeading "-" _ field:("Input"i / "Output"i / "Effects"i / "Effect"i) _ Colon _ val:$[^\n]+ EOL?
+  / !SectionHeading "-" _ field:("Input"i / "Output"i / "Effects"i / "Effect"i) _ Colon _ parts:StepsInlinePart* EOL?
     {
       const key = field.toLowerCase().startsWith('effect') ? 'effects' : field.toLowerCase();
-      return { type: 'SignatureField', field: key, value: val.trim(), raw: `- ${field}: ${val.trim()}`, line: location().start.line };
+      const val = parts.map((p) => p.raw).join('').trim();
+      const links = parts.filter((p) => p.type === 'Link');
+      return { type: 'SignatureField', field: key, value: val, raw: `- ${field}: ${val}`, links, line: location().start.line };
     }
   / !SectionHeading line:NonEmptyLine
     { return { type: 'TextLine', raw: line.trim(), line: location().start.line }; }

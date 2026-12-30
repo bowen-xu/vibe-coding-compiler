@@ -1,6 +1,6 @@
 ---
 name: vcc-build
-version: 0.2.0
+version: 0.2.1
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
@@ -10,7 +10,7 @@ description: >-
   1:1 tests). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC-Build (`v0.2.0`) — Deterministic Agent Build Driver for GND (`.gnd`)
+# VCC-Build (`v0.2.1`) — Deterministic Agent Build Driver for GND (`.gnd`)
 
 Use this skill to act as the **middle-end LLM compiler** for a **GND (`.gnd`)** project: deterministically compiling validated `.gnd` specifications into clean target source code and 1:1 test suites under strict graph guardrails.
 
@@ -49,15 +49,15 @@ node <this-skill-dir>/../vcc/scripts/vcc.mjs plan --root <project-dir> --json
 - Independent algorithms within the same level may be compiled in sequence or via parallel subagents since their `writeFence` paths are disjoint.
 
 ### Step 3 — Scoped Code & Test Generation (`slice`)
-For each algorithm `<alg-id>` to compile, first fetch its exact minimal context slice:
+For each `data-structure` or `algorithm` node `<node-id>` in the topological `plan`, first fetch its exact minimal context slice:
 ```bash
-node <this-skill-dir>/../vcc/scripts/vcc.mjs slice <alg-id> --root <project-dir> --json
+node <this-skill-dir>/../vcc/scripts/vcc.mjs slice <node-id> --root <project-dir> --json
 ```
 
 Apply these **non-negotiable compilation rules**:
-1. **Target Language Mapping**: Translate the language-agnostic GND abstract types (`List<T>`, `Map<K, V>`, `Record`, `Optional<T>`, `Result<T, E>`, `Async<T>`, `CancelSignal`) and structured pseudo-code in `steps` idiomatically into `algorithm.language` (inherited from `arch.gnd` or locally overridden). Write to the resolved physical paths in `algorithm.target` and `algorithm.testSuites[*].target`.
+1. **Target Language Mapping**: Translate the language-agnostic GND abstract types (`List<T>`, `Map<K, V>`, `Optional<T>`, `Result<T, E>`, `Async<T>`, `CancelSignal`), `data-structure` fields, and structured pseudo-code in `steps` idiomatically into the node's effective `language` (inherited from `arch.gnd` or locally overridden). Write to the resolved physical paths in `target` and `testSuites[*].target`.
 2. **Invariants**: Satisfy every rule in `inheritedInvariants`.
-3. **Encapsulation**: Rely only on `callees` signatures and `exportedData` (plus owning module's `data`). Never import unapproved modules or another module's `internal` algorithms.
+3. **Encapsulation**: Rely only on `usedDataStructures`, `callees` signatures, and owning module's `dataStructures`. Never import unapproved modules or another module's `internal` data structures or algorithms.
 4. **Write-Scope Fence (`writeFence`)**: You may create or modify **ONLY** the files listed in `writeFence` (`[algorithm.target, ...suiteTargets]`). Never perform unsolicited refactoring outside `writeFence`.
 5. **1:1 Test Accountability**:
    - Create every `TestSuite` target file declared in `algorithm.testSuites`.
@@ -94,6 +94,6 @@ Finish with a concise summary containing:
 
 ## Version & Updating
 
-- **Skill version**: `v0.2.0` (`gnd-spec v0.1`, Git tag `v0.2.0`)
+- **Skill version**: `v0.2.1` (`gnd-spec v0.1`, Git tag `v0.2.1`)
 - Check active compiler version: `node <this-skill-dir>/../vcc/scripts/vcc.mjs version --json`
 - Update together with sibling `vcc` and `vcc-log` skills from `https://github.com/bowen-xu/vibe-coding-compiler` (via `git pull && pnpm build` if symlinked, or by replacing the three skill folders if copied).

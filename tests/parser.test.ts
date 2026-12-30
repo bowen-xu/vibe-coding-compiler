@@ -17,16 +17,15 @@ limits:
 Core orchestration logic.
 - Non-Goal: No UI logic.
 
-## Data
-- \`export\` \`State\`: Shared state object.
-- \`internal\` \`Cache\`: Local cache.
-
 ## Invariants
 - [INV-01] No cycles allowed.
 
 ## Grounding
 - Submodules:
   - [sub](./sub/module.gnd): Child module.
+- DataStructures:
+  - \`export\` [State](./#state.gnd): Shared state structure.
+  - \`internal\` [Cache](./#cache.gnd): Local cache entry.
 - Algorithms:
   - \`export\` [run](./@run.gnd): Main runner.
   - \`internal\` [helper](./@helper.gnd): Helper fn.
@@ -39,12 +38,61 @@ Core orchestration logic.
   assert.deepStrictEqual(result.spec.depends, ['app/shared']);
   assert.equal(result.spec.limits.maxAlgorithms, 5);
   assert.deepStrictEqual(result.spec.nonGoals, ['No UI logic.']);
-  assert.equal(result.spec.data.length, 2);
   assert.equal(result.spec.invariants[0]?.id, 'INV-01');
   assert.equal(result.spec.submodules.length, 1);
+  assert.equal(result.spec.dataStructures.length, 2);
+  assert.equal(result.spec.dataStructures[0]?.visibility, 'export');
+  assert.equal(result.spec.dataStructures[1]?.visibility, 'internal');
   assert.equal(result.spec.algorithms.length, 2);
   assert.equal(result.spec.algorithms[0]?.visibility, 'export');
   assert.equal(result.spec.algorithms[1]?.visibility, 'internal');
+});
+
+test('parses kind: data-structure cleanly and rejects deprecated ## Data in module.gnd', () => {
+  const dsMd = `---
+kind: data-structure
+id: app/core/state
+module: app/core
+target: src/core/state
+---
+
+## Description
+Shared runtime state.
+
+## Fields
+- \`step\` (\`Int\`): Current step index.
+- \`cache\` ([Cache](./#cache.gnd)): Reference to nested cache structure.
+
+## Invariants
+- [INV-STATE-01] Step must be non-negative.
+`;
+  const dsRes = parseGndSpec(dsMd, '/repo/core/#state.gnd', 'core/#state.gnd');
+  assert.equal(dsRes.diagnostics.length, 0, JSON.stringify(dsRes.diagnostics));
+  assert.ok(dsRes.spec && dsRes.spec.kind === 'data-structure');
+  assert.equal(dsRes.spec.fields.length, 2);
+  assert.equal(dsRes.spec.fields[0]?.name, 'step');
+  assert.equal(dsRes.spec.fields[0]?.typeExpr, 'Int');
+  assert.equal(dsRes.spec.refLinks.length, 1);
+  assert.equal(dsRes.spec.refLinks[0]?.link, './#cache.gnd');
+
+  const legacyMod = `---
+kind: module
+id: app/legacy
+target: src/legacy/
+---
+
+## Responsibility
+Old module with inline Data section.
+
+## Data
+- \`export\` \`OldType\`: Legacy inline data.
+
+## Grounding
+- Algorithms:
+  - \`export\` [run](./@run.gnd): Runner.
+`;
+  const legacyRes = parseGndSpec(legacyMod, '/repo/legacy/module.gnd', 'legacy/module.gnd');
+  assert.ok(legacyRes.diagnostics.some((d) => d.code === 'ERR_DEPRECATED_DATA_SECTION'));
 });
 
 test('rejects algorithm missing visibility, TestSuites, and duplicate TC IDs', () => {

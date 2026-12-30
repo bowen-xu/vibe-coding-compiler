@@ -53,7 +53,12 @@ export function discoverSpecFiles(rootDir        )           {
 }
 
 export function resolveSpecLink(fromFilePath        , link        )         {
-  const cleanLink = link.split('#')[0]?.trim() ?? link;
+  const trimmed = link.trim();
+  const gndIdx = trimmed.lastIndexOf('.gnd');
+  const cleanLink =
+    gndIdx !== -1
+      ? trimmed.slice(0, gndIdx + 4)
+      : (trimmed.split('#')[0]?.trim() ?? trimmed);
   return resolve(dirname(fromFilePath), cleanLink);
 }
 

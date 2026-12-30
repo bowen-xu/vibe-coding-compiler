@@ -160,10 +160,26 @@ export function auditWorkspaceCode(
   const diagnostics               = [];
   const entries                   = [];
 
-  // Map absolute target file path -> owning algorithm
-  const targetToAlg = new Map                ();
+  // Map absolute target file path -> owning node (algorithm or data-structure)
+  const targetToNode = new Map 
+           
+                                                                                              
+   ();
   for (const alg of Object.values(graph.algorithms)) {
-    targetToAlg.set(resolve(graph.rootDir, alg.target), alg.id);
+    targetToNode.set(resolve(graph.rootDir, alg.target), {
+      id: alg.id,
+      kind: 'algorithm',
+      moduleId: alg.moduleId,
+      visibility: alg.visibility,
+    });
+  }
+  for (const ds of Object.values(graph.dataStructures)) {
+    targetToNode.set(resolve(graph.rootDir, ds.target), {
+      id: ds.id,
+      kind: 'data-structure',
+      moduleId: ds.moduleId,
+      visibility: ds.visibility,
+    });
   }
 
   // Helper to resolve which module owns a file path by module target prefix
@@ -184,7 +200,26 @@ export function auditWorkspaceCode(
     return null;
   }
 
-  for (const alg of Object.values(graph.algorithms).sort((a, b) => a.id.localeCompare(b.id))) {
+  const compilableNodes = [
+    ...Object.values(graph.dataStructures).map((ds) => ({
+      kind: 'data-structure'         ,
+      id: ds.id,
+      moduleId: ds.moduleId,
+      target: ds.target,
+      limits: ds.limits,
+      testSuiteIds: ds.testSuiteIds,
+    })),
+    ...Object.values(graph.algorithms).map((alg) => ({
+      kind: 'algorithm'         ,
+      id: alg.id,
+      moduleId: alg.moduleId,
+      target: alg.target,
+      limits: alg.limits,
+      testSuiteIds: alg.testSuiteIds,
+    })),
+  ].sort((a, b) => a.id.localeCompare(b.id));
+
+  for (const alg of compilableNodes) {
     const absTarget = resolve(graph.rootDir, alg.target);
     const exists = existsSync(absTarget);
     let lineCount = 0;
@@ -197,8 +232,8 @@ export function auditWorkspaceCode(
         severity: 'error',
         nodeId: alg.id,
         file: alg.target,
-        message: `Target source file "${alg.target}" for algorithm "${alg.id}" does not exist.`,
-        hint: `Compile algorithm "${alg.id}" into "${alg.target}".`,
+        message: `Target source file "${alg.target}" for ${alg.kind} "${alg.id}" does not exist.`,
+        hint: `Compile ${alg.kind} "${alg.id}" into "${alg.target}".`,
       });
     } else {
       const source = readFileSync(absTarget, 'utf8');
@@ -211,7 +246,7 @@ export function auditWorkspaceCode(
           nodeId: alg.id,
           file: alg.target,
           message: `Target file "${alg.target}" has ${lineCount} lines, exceeding maxLines limit (${alg.limits.maxLines}).`,
-          hint: `Split algorithm "${alg.id}" into smaller nested sub-algorithms in .gnd before recompiling.`,
+          hint: `Split ${alg.kind} "${alg.id}" into smaller specs in .gnd before recompiling.`,
         });
       }
 
@@ -220,9 +255,9 @@ export function auditWorkspaceCode(
 
       for (const spec of actualImports) {
         const resolvedAbs = resolveImportToFile(absTarget, spec);
-        const importedAlgId = targetToAlg.get(resolvedAbs);
-        const importedModId = importedAlgId
-          ? graph.algorithms[importedAlgId]?.moduleId ?? null
+        const importedNode = targetToNode.get(resolvedAbs);
+        const importedModId = importedNode
+          ? importedNode.moduleId
           : findOwningModuleForPath(resolvedAbs);
 
         if (!importedModId || !callerMod || importedModId === callerMod.id) {
@@ -242,12 +277,12 @@ export function auditWorkspaceCode(
             message: `Source file "${alg.target}" imports "${spec}" from module "${importedModId}", violating "${callerMod.id}" dependency allowlist.`,
             hint: `Remove the import or propose a Bubble-Up update to "depends" in ${callerMod.relPath}.`,
           });
-          if (importedAlgId) {
+          if (importedNode) {
             graph.edges.push({
-              id: `VIOLATION:CODE:${alg.id}->${importedAlgId}`,
+              id: `VIOLATION:CODE:${alg.id}->${importedNode.id}`,
               type: 'VIOLATION',
               from: alg.id,
-              to: importedAlgId,
+              to: importedNode.id,
               label: 'ERR_ILLEGAL_CODE_IMPORT',
               file: alg.target,
             });
@@ -255,27 +290,24 @@ export function auditWorkspaceCode(
           continue;
         }
 
-        if (importedAlgId) {
-          const importedAlg = graph.algorithms[importedAlgId];
-          if (importedAlg && importedAlg.visibility !== 'export') {
-            illegalImports.push(spec);
-            diagnostics.push({
-              code: 'ERR_ILLEGAL_CODE_IMPORT',
-              severity: 'error',
-              nodeId: alg.id,
-              file: alg.target,
-              message: `Source file "${alg.target}" imports internal algorithm "${importedAlgId}" across module boundary.`,
-              hint: `Import only exported algorithms from module "${importedModId}".`,
-            });
-            graph.edges.push({
-              id: `VIOLATION:CODE-VIS:${alg.id}->${importedAlgId}`,
-              type: 'VIOLATION',
-              from: alg.id,
-              to: importedAlgId,
-              label: 'ERR_ILLEGAL_CODE_IMPORT',
-              file: alg.target,
-            });
-          }
+        if (importedNode && importedNode.visibility !== 'export') {
+          illegalImports.push(spec);
+          diagnostics.push({
+            code: 'ERR_ILLEGAL_CODE_IMPORT',
+            severity: 'error',
+            nodeId: alg.id,
+            file: alg.target,
+            message: `Source file "${alg.target}" imports internal ${importedNode.kind} "${importedNode.id}" across module boundary.`,
+            hint: `Import only exported items from module "${importedModId}".`,
+          });
+          graph.edges.push({
+            id: `VIOLATION:CODE-VIS:${alg.id}->${importedNode.id}`,
+            type: 'VIOLATION',
+            from: alg.id,
+            to: importedNode.id,
+            label: 'ERR_ILLEGAL_CODE_IMPORT',
+            file: alg.target,
+          });
         }
       }
     }
@@ -412,11 +444,13 @@ export function auditWorkspaceCode(
     });
   }
 
-  // Reflect audit errors on algorithm node health
+  // Reflect audit errors on algorithm & data-structure node health
   for (const diag of diagnostics) {
-    if (diag.severity === 'error' && diag.nodeId && graph.algorithms[diag.nodeId]) {
+    if (diag.severity === 'error' && diag.nodeId) {
       const alg = graph.algorithms[diag.nodeId];
       if (alg) alg.health = 'error';
+      const ds = graph.dataStructures[diag.nodeId];
+      if (ds) ds.health = 'error';
     }
   }
 

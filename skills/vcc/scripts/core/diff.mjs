@@ -6,6 +6,7 @@ import { buildVccGraph } from './graph.mjs';
 import { IGNORED_DIRS, loadSpecsFromEntries, toPosixPath } from './workspace.mjs';
              
                       
+                          
                   
                    
            
@@ -141,12 +142,7 @@ export function diffGraphs(
     if (b.target !== c.target) changes.push(`target (${b.target} -> ${c.target})`);
 
     const depDiff = setDiff(b.depends, c.depends);
-    const dataDiff = setDiff(
-      b.data.map((d) => `${d.visibility} ${d.name}`),
-      c.data.map((d) => `${d.visibility} ${d.name}`),
-    );
     if (depDiff.added.length > 0 || depDiff.removed.length > 0) changes.push('depends');
-    if (dataDiff.added.length > 0 || dataDiff.removed.length > 0) changes.push('data');
 
     if (changes.length > 0) {
       modifiedMods.push({
@@ -155,8 +151,107 @@ export function diffGraphs(
         changes,
         dependsAdded: depDiff.added,
         dependsRemoved: depDiff.removed,
-        dataAdded: dataDiff.added,
-        dataRemoved: dataDiff.removed,
+      });
+    }
+  }
+
+  // Data Structures
+  const baseDsMap = base.dataStructures ?? {};
+  const currDsMap = current.dataStructures ?? {};
+  const baseDsIds = new Set(Object.keys(baseDsMap));
+  const currDsIds = new Set(Object.keys(currDsMap));
+
+  const rawRemovedDs = [...baseDsIds].filter((id) => !currDsIds.has(id)).sort();
+  const rawAddedDs = [...currDsIds].filter((id) => !baseDsIds.has(id)).sort();
+
+  const renamedDs                                               = [];
+  const matchedRemovedDs = new Set        ();
+  const matchedAddedDs = new Set        ();
+
+  for (const remId of rawRemovedDs) {
+    const rem = baseDsMap[remId];
+    if (!rem) continue;
+    const matchAddId = rawAddedDs.find((addId) => {
+      if (matchedAddedDs.has(addId)) return false;
+      const add = currDsMap[addId];
+      if (!add) return false;
+      return add.target === rem.target || add.contentHash === rem.contentHash;
+    });
+    if (matchAddId) {
+      const add = currDsMap[matchAddId] ;
+      matchedRemovedDs.add(remId);
+      matchedAddedDs.add(matchAddId);
+      renamedDs.push({
+        fromId: remId,
+        toId: matchAddId,
+        fromFile: rem.relPath,
+        toFile: add.relPath,
+      });
+    }
+  }
+
+  const removedDs = rawRemovedDs
+    .filter((id) => !matchedRemovedDs.has(id))
+    .map((id) => ({
+      id,
+      name: baseDsMap[id]?.name ?? id,
+      file: baseDsMap[id]?.relPath ?? '',
+      visibility: baseDsMap[id]?.visibility ?? 'unregistered',
+    }));
+  const addedDs = rawAddedDs
+    .filter((id) => !matchedAddedDs.has(id))
+    .map((id) => ({
+      id,
+      name: currDsMap[id]?.name ?? id,
+      file: currDsMap[id]?.relPath ?? '',
+      visibility: currDsMap[id]?.visibility ?? 'unregistered',
+    }));
+
+  const modifiedDs                            = [];
+  for (const id of [...currDsIds].filter((d) => baseDsIds.has(d)).sort()) {
+    const b = baseDsMap[id] ;
+    const c = currDsMap[id] ;
+    const changes           = [];
+    let breaking = false;
+
+    if (b.visibility !== c.visibility) {
+      changes.push(`visibility (${b.visibility} -> ${c.visibility})`);
+      if (b.visibility === 'export' && c.visibility !== 'export') breaking = true;
+    }
+    if (b.language !== c.language) changes.push(`language (${b.language} -> ${c.language})`);
+    if (b.target !== c.target) changes.push(`target (${b.target} -> ${c.target})`);
+    if (b.description !== c.description) changes.push('description');
+
+    const baseFields = new Map(b.fields.map((f) => [f.name, f]));
+    const currFields = new Map(c.fields.map((f) => [f.name, f]));
+    const fieldsAdded = [...currFields.keys()].filter((k) => !baseFields.has(k)).sort();
+    const fieldsRemoved = [...baseFields.keys()].filter((k) => !currFields.has(k)).sort();
+    const fieldsModified = [...currFields.keys()]
+      .filter((k) => {
+        const bf = baseFields.get(k);
+        const cf = currFields.get(k);
+        return Boolean(bf && cf && (bf.typeExpr !== cf.typeExpr || bf.description !== cf.description));
+      })
+      .sort();
+
+    if (fieldsAdded.length > 0 || fieldsRemoved.length > 0 || fieldsModified.length > 0) {
+      changes.push('fields');
+      if (b.visibility === 'export' && (fieldsRemoved.length > 0 || fieldsModified.length > 0)) {
+        breaking = true;
+      }
+    }
+
+    if (changes.length > 0) {
+      modifiedDs.push({
+        id,
+        name: c.name,
+        file: c.relPath,
+        visibility: c.visibility,
+        breaking,
+        changes,
+        fieldsAdded,
+        fieldsRemoved,
+        fieldsModified,
       });
     }
   }
@@ -289,6 +384,10 @@ export function diffGraphs(
     removedMods.length > 0 ||
     renamedMods.length > 0 ||
     modifiedMods.length > 0 ||
+    addedDs.length > 0 ||
+    removedDs.length > 0 ||
+    renamedDs.length > 0 ||
+    modifiedDs.length > 0 ||
     addedAlgs.length > 0 ||
     removedAlgs.length > 0 ||
     renamedAlgs.length > 0 ||
@@ -299,6 +398,8 @@ export function diffGraphs(
 
   const hasBreakingChanges =
     removedMods.length > 0 ||
+    removedDs.some((d) => d.visibility === 'export') ||
+    modifiedDs.some((d) => d.breaking) ||
     removedAlgs.some((a) => a.visibility === 'export') ||
     modifiedAlgs.some((a) => a.breaking) ||
     removedInvs.length > 0;
@@ -312,6 +413,12 @@ export function diffGraphs(
       removed: removedMods,
       renamed: renamedMods,
       modified: modifiedMods,
+    },
+    dataStructures: {
+      added: addedDs,
+      removed: removedDs,
+      renamed: renamedDs,
+      modified: modifiedDs,
     },
     algorithms: {
       added: addedAlgs,

@@ -1,4 +1,4 @@
-export const VCC_VERSION = '0.2.0';
+export const VCC_VERSION = '0.2.1';
 export const GND_SPEC_VERSION = '0.1';
 export const VCC_REPO_URL = 'https://github.com/bowen-xu/vibe-coding-compiler';
 

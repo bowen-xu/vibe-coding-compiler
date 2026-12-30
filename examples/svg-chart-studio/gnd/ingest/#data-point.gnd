@@ -1,0 +1,13 @@
+---
+kind: data-structure
+id: svg-chart-studio/ingest/data-point
+module: svg-chart-studio/ingest
+target: src/ingest/data-point
+---
+
+## Description
+Validated numeric data point parsed from raw CSV input rows.
+
+## Fields
+- `label` (`String`): Category or x-axis label for the data point.
+- `value` (`Number`): Finite numeric metric value.

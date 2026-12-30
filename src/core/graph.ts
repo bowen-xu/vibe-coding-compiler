@@ -1,12 +1,14 @@
-import { basename, dirname, posix } from 'node:path';
+import { posix } from 'node:path';
 import { resolveSpecLink } from './workspace.ts';
 import type {
   AlgorithmNode,
+  DataStructureNode,
   Diagnostic,
   GraphEdge,
   InvariantNode,
   ModuleNode,
   ParsedAlgorithmSpec,
+  ParsedDataStructureSpec,
   ParsedModuleSpec,
   ParsedSpec,
   TestCaseNode,
@@ -19,6 +21,15 @@ export const KNOWN_CODE_EXTENSIONS = new Set([
   '.js', '.jsx', '.mjs', '.cjs',
   '.py', '.go', '.rs', '.java', '.kt', '.swift', '.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.rb',
 ]);
+
+export function slugToPascalCase(slug: string): string {
+  return slug
+    .replace(/^[#@]+/, '')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((part) => (part[0]?.toUpperCase() ?? '') + part.slice(1))
+    .join('');
+}
 
 export function hasKnownCodeExtension(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, '/').trim();
@@ -97,6 +108,7 @@ export function buildVccGraph(
 ): VccGraph {
   const diagnostics: Diagnostic[] = [...initialDiagnostics];
   const modules: Record<string, ModuleNode> = {};
+  const dataStructures: Record<string, DataStructureNode> = {};
   const algorithms: Record<string, AlgorithmNode> = {};
   const invariants: Record<string, InvariantNode> = {};
   const testSuites: Record<string, TestSuiteNode> = {};
@@ -105,23 +117,28 @@ export function buildVccGraph(
 
   const fileToSpec = new Map<string, ParsedSpec>();
   const moduleSpecs: ParsedModuleSpec[] = [];
+  const dataStructureSpecs: ParsedDataStructureSpec[] = [];
   const algorithmSpecs: ParsedAlgorithmSpec[] = [];
+
+  const hasId = (id: string): boolean =>
+    Boolean(modules[id] || dataStructures[id] || algorithms[id]);
 
   for (const spec of specs) {
     fileToSpec.set(spec.filePath, spec);
+    if (hasId(spec.id)) {
+      diagnostics.push({
+        code: 'ERR_DUPLICATE_ID',
+        severity: 'error',
+        nodeId: spec.id,
+        file: spec.relPath,
+        line: 1,
+        message: `Duplicate specification ID "${spec.id}".`,
+        hint: 'Assign a globally unique "id" to every .gnd file.',
+      });
+      continue;
+    }
+
     if (spec.kind === 'module') {
-      if (modules[spec.id] || algorithms[spec.id]) {
-        diagnostics.push({
-          code: 'ERR_DUPLICATE_ID',
-          severity: 'error',
-          nodeId: spec.id,
-          file: spec.relPath,
-          line: 1,
-          message: `Duplicate specification ID "${spec.id}".`,
-          hint: 'Assign a globally unique "id" to every .gnd file.',
-        });
-        continue;
-      }
       moduleSpecs.push(spec);
       modules[spec.id] = {
         nodeType: 'module',
@@ -137,29 +154,44 @@ export function buildVccGraph(
         limits: { ...spec.limits },
         responsibility: spec.responsibility,
         nonGoals: [...spec.nonGoals],
-        data: [...spec.data],
         localInvariants: [...spec.invariants],
         inheritedInvariantIds: [],
         childModuleIds: [],
+        dataStructureIds: [],
         algorithmIds: [],
         testSuiteIds: [],
         contentHash: spec.contentHash,
         health: 'healthy',
         rawContent: spec.rawContent,
       };
+    } else if (spec.kind === 'data-structure') {
+      dataStructureSpecs.push(spec);
+      const slug = spec.id.split('/').pop() ?? spec.id;
+      dataStructures[spec.id] = {
+        nodeType: 'data-structure',
+        id: spec.id,
+        name: slugToPascalCase(slug),
+        moduleId: spec.module,
+        visibility: 'unregistered',
+        filePath: spec.filePath,
+        relPath: spec.relPath,
+        target: spec.target,
+        declaredLanguage: spec.language,
+        language: spec.language ?? '',
+        limits: { ...spec.limits },
+        description: spec.description,
+        nonGoals: [...spec.nonGoals],
+        fields: [...spec.fields],
+        localInvariants: [...spec.invariants],
+        inheritedInvariantIds: [],
+        usedDataStructureIds: [],
+        testSuiteIds: [],
+        contentHash: spec.contentHash,
+        fieldsHash: spec.fieldsHash,
+        health: 'healthy',
+        rawContent: spec.rawContent,
+      };
     } else {
-      if (algorithms[spec.id] || modules[spec.id]) {
-        diagnostics.push({
-          code: 'ERR_DUPLICATE_ID',
-          severity: 'error',
-          nodeId: spec.id,
-          file: spec.relPath,
-          line: 1,
-          message: `Duplicate specification ID "${spec.id}".`,
-          hint: 'Assign a globally unique "id" to every .gnd file.',
-        });
-        continue;
-      }
       algorithmSpecs.push(spec);
       algorithms[spec.id] = {
         nodeType: 'algorithm',
@@ -178,6 +210,7 @@ export function buildVccGraph(
         localInvariants: [...spec.invariants],
         inheritedInvariantIds: [],
         calleeIds: [],
+        usedDataStructureIds: [],
         testSuiteIds: [],
         contentHash: spec.contentHash,
         signatureHash: spec.signatureHash,
@@ -262,17 +295,20 @@ export function buildVccGraph(
     if (spec.kind === 'module') {
       const mod = modules[spec.id];
       if (mod) mod.testSuiteIds = suiteIds;
+    } else if (spec.kind === 'data-structure') {
+      const ds = dataStructures[spec.id];
+      if (ds) ds.testSuiteIds = suiteIds;
     } else {
       const alg = algorithms[spec.id];
       if (alg) alg.testSuiteIds = suiteIds;
     }
   }
 
-  for (const spec of [...moduleSpecs, ...algorithmSpecs]) {
+  for (const spec of [...moduleSpecs, ...dataStructureSpecs, ...algorithmSpecs]) {
     registerInvariantsAndTests(spec);
   }
 
-  // Wire Module CONTAINS, GROUNDS, and DEPENDS edges
+  // Wire Module CONTAINS, GROUNDS (DataStructures & Algorithms), and DEPENDS edges
   for (const spec of moduleSpecs) {
     const mod = modules[spec.id];
     if (!mod) continue;
@@ -299,8 +335,8 @@ export function buildVccGraph(
           nodeId: spec.id,
           file: spec.relPath,
           line: sub.line,
-          message: `Submodule link "${sub.link}" points to an algorithm ("${targetSpec.id}"), not a module.`,
-          hint: 'Move this entry under "Algorithms:" or point to a "kind: module" file.',
+          message: `Submodule link "${sub.link}" points to a ${targetSpec.kind} ("${targetSpec.id}"), not a module.`,
+          hint: 'Move this entry under the matching Grounding group or point to a "kind: module" file.',
         });
         continue;
       }
@@ -332,6 +368,64 @@ export function buildVccGraph(
       });
     }
 
+    for (const dsRef of spec.dataStructures) {
+      const resolvedPath = resolveSpecLink(spec.filePath, dsRef.link);
+      const targetSpec = fileToSpec.get(resolvedPath);
+      if (!targetSpec) {
+        diagnostics.push({
+          code: 'ERR_BROKEN_LINK',
+          severity: 'error',
+          nodeId: spec.id,
+          file: spec.relPath,
+          line: dsRef.line,
+          message: `Data structure grounding link "${dsRef.link}" does not resolve to any .gnd file.`,
+          hint: 'Create the referenced data-structure .gnd file or fix the relative link path.',
+        });
+        continue;
+      }
+      if (targetSpec.kind !== 'data-structure') {
+        diagnostics.push({
+          code: 'ERR_WRONG_LINK_KIND',
+          severity: 'error',
+          nodeId: spec.id,
+          file: spec.relPath,
+          line: dsRef.line,
+          message: `Data structure grounding link "${dsRef.link}" points to a ${targetSpec.kind} ("${targetSpec.id}"), not a data-structure.`,
+          hint: 'Move this entry under the matching Grounding group or point to a "kind: data-structure" file.',
+        });
+        continue;
+      }
+      const dsNode = dataStructures[targetSpec.id];
+      if (!dsNode) continue;
+      if (dsNode.moduleId && dsNode.moduleId !== mod.id) {
+        diagnostics.push({
+          code: 'ERR_OWNERSHIP_MISMATCH',
+          severity: 'error',
+          nodeId: dsNode.id,
+          file: spec.relPath,
+          line: dsRef.line,
+          message: `Module "${mod.id}" grounds data structure "${dsNode.id}", but it declares "module: ${dsNode.moduleId}".`,
+          hint: `Align frontmatter "module: ${mod.id}" in ${dsNode.relPath} or move the grounding reference.`,
+        });
+      }
+      dsNode.visibility = dsRef.visibility;
+      if (dsRef.label.trim()) {
+        dsNode.name = dsRef.label.trim();
+      }
+      if (!mod.dataStructureIds.includes(dsNode.id)) {
+        mod.dataStructureIds.push(dsNode.id);
+      }
+      edges.push({
+        id: `GROUNDS:${mod.id}->${dsNode.id}`,
+        type: 'GROUNDS',
+        from: mod.id,
+        to: dsNode.id,
+        visibility: dsRef.visibility,
+        file: spec.relPath,
+        line: dsRef.line,
+      });
+    }
+
     for (const algRef of spec.algorithms) {
       const resolvedPath = resolveSpecLink(spec.filePath, algRef.link);
       const targetSpec = fileToSpec.get(resolvedPath);
@@ -354,8 +448,8 @@ export function buildVccGraph(
           nodeId: spec.id,
           file: spec.relPath,
           line: algRef.line,
-          message: `Algorithm grounding link "${algRef.link}" points to a module ("${targetSpec.id}"), not an algorithm.`,
-          hint: 'Move this entry under "Submodules:" or point to a "kind: algorithm" file.',
+          message: `Algorithm grounding link "${algRef.link}" points to a ${targetSpec.kind} ("${targetSpec.id}"), not an algorithm.`,
+          hint: 'Move this entry under the matching Grounding group or point to a "kind: algorithm" file.',
         });
         continue;
       }
@@ -410,12 +504,104 @@ export function buildVccGraph(
     }
   }
 
-  // Wire Algorithm CALLS edges
+  // Wire DataStructure USES edges (from ## Fields links)
+  for (const spec of dataStructureSpecs) {
+    const ds = dataStructures[spec.id];
+    if (!ds) continue;
+    const seenUses = new Set<string>();
+
+    for (const ref of spec.refLinks) {
+      const resolvedPath = resolveSpecLink(spec.filePath, ref.link);
+      const targetSpec = fileToSpec.get(resolvedPath);
+      if (!targetSpec) {
+        diagnostics.push({
+          code: 'ERR_BROKEN_LINK',
+          severity: 'error',
+          nodeId: ds.id,
+          file: spec.relPath,
+          line: ref.line,
+          message: `Data structure field link "${ref.link}" does not resolve to any .gnd file.`,
+          hint: 'Fix the relative link path in "## Fields" or create the referenced data-structure spec.',
+        });
+        continue;
+      }
+      if (targetSpec.kind !== 'data-structure') {
+        diagnostics.push({
+          code: 'ERR_WRONG_LINK_KIND',
+          severity: 'error',
+          nodeId: ds.id,
+          file: spec.relPath,
+          line: ref.line,
+          message: `Data structure "${ds.id}" links to ${targetSpec.kind} "${targetSpec.id}" in "## Fields"; field links must target a data-structure.`,
+          hint: 'Link directly to a "kind: data-structure" (#<name>.gnd) file.',
+        });
+        continue;
+      }
+      if (targetSpec.id !== ds.id && !seenUses.has(targetSpec.id)) {
+        seenUses.add(targetSpec.id);
+        ds.usedDataStructureIds.push(targetSpec.id);
+        edges.push({
+          id: `USES:${ds.id}->${targetSpec.id}`,
+          type: 'USES',
+          from: ds.id,
+          to: targetSpec.id,
+          file: spec.relPath,
+          line: ref.line,
+        });
+      }
+    }
+  }
+
+  // Wire Algorithm CALLS and USES edges
   for (const spec of algorithmSpecs) {
     const alg = algorithms[spec.id];
     if (!alg) continue;
     const seenCallees = new Set<string>();
+    const seenUses = new Set<string>();
 
+    // Signature links -> USES data-structure
+    for (const ref of spec.signature.links) {
+      const resolvedPath = resolveSpecLink(spec.filePath, ref.link);
+      const targetSpec = fileToSpec.get(resolvedPath);
+      if (!targetSpec) {
+        diagnostics.push({
+          code: 'ERR_BROKEN_LINK',
+          severity: 'error',
+          nodeId: alg.id,
+          file: spec.relPath,
+          line: ref.line,
+          message: `Signature link "${ref.link}" does not resolve to any .gnd file.`,
+          hint: 'Fix the relative link path in "## Signature" or create the referenced data-structure spec.',
+        });
+        continue;
+      }
+      if (targetSpec.kind !== 'data-structure') {
+        diagnostics.push({
+          code: 'ERR_WRONG_LINK_KIND',
+          severity: 'error',
+          nodeId: alg.id,
+          file: spec.relPath,
+          line: ref.line,
+          message: `Algorithm "${alg.id}" links to ${targetSpec.kind} "${targetSpec.id}" in "## Signature"; signature links must target a data-structure.`,
+          hint: 'Link directly to a "kind: data-structure" (#<name>.gnd) file.',
+        });
+        continue;
+      }
+      if (!seenUses.has(targetSpec.id)) {
+        seenUses.add(targetSpec.id);
+        alg.usedDataStructureIds.push(targetSpec.id);
+        edges.push({
+          id: `USES:${alg.id}->${targetSpec.id}`,
+          type: 'USES',
+          from: alg.id,
+          to: targetSpec.id,
+          file: spec.relPath,
+          line: ref.line,
+        });
+      }
+    }
+
+    // Steps links -> CALLS algorithm OR USES data-structure
     for (const ref of spec.callLinks) {
       const resolvedPath = resolveSpecLink(spec.filePath, ref.link);
       const targetSpec = fileToSpec.get(resolvedPath);
@@ -427,8 +613,23 @@ export function buildVccGraph(
           file: spec.relPath,
           line: ref.line,
           message: `Algorithm call link "${ref.link}" does not resolve to any .gnd file.`,
-          hint: 'Fix the relative link path in "## Steps" or create the target algorithm spec.',
+          hint: 'Fix the relative link path in "## Steps" or create the target spec.',
         });
+        continue;
+      }
+      if (targetSpec.kind === 'data-structure') {
+        if (!seenUses.has(targetSpec.id)) {
+          seenUses.add(targetSpec.id);
+          alg.usedDataStructureIds.push(targetSpec.id);
+          edges.push({
+            id: `USES:${alg.id}->${targetSpec.id}`,
+            type: 'USES',
+            from: alg.id,
+            to: targetSpec.id,
+            file: spec.relPath,
+            line: ref.line,
+          });
+        }
         continue;
       }
       if (targetSpec.kind !== 'algorithm') {
@@ -496,6 +697,15 @@ export function buildVccGraph(
     mod.language = resolveModuleLanguage(mod.id);
   }
 
+  for (const ds of Object.values(dataStructures)) {
+    const ownerMod = modules[ds.moduleId];
+    const modInvs = ownerMod?.inheritedInvariantIds ?? [];
+    const ownInvs = ds.localInvariants.map((i) => i.id);
+    ds.inheritedInvariantIds = [...modInvs, ...ownInvs];
+    ds.language = ds.declaredLanguage ?? ownerMod?.language ?? defaultLanguage ?? '';
+    ds.target = resolveAlgorithmTargetPath(ds.target, ds.language);
+  }
+
   for (const alg of Object.values(algorithms)) {
     const ownerMod = modules[alg.moduleId];
     const modInvs = ownerMod?.inheritedInvariantIds ?? [];
@@ -506,11 +716,13 @@ export function buildVccGraph(
   }
 
   // Resolve explicit extension-free and implicit TestSuite target paths using effective language
-  for (const spec of [...moduleSpecs, ...algorithmSpecs]) {
+  for (const spec of [...moduleSpecs, ...dataStructureSpecs, ...algorithmSpecs]) {
     const effectiveLang =
       spec.kind === 'module'
         ? modules[spec.id]?.language
-        : algorithms[spec.id]?.language;
+        : spec.kind === 'data-structure'
+          ? dataStructures[spec.id]?.language
+          : algorithms[spec.id]?.language;
     for (const suite of spec.testSuites) {
       const suiteId = `${spec.id}::suite:${suite.name}`;
       const node = testSuites[suiteId];
@@ -531,6 +743,7 @@ export function buildVccGraph(
     defaultLanguage,
     rootModuleIds,
     modules,
+    dataStructures,
     algorithms,
     invariants,
     testSuites,

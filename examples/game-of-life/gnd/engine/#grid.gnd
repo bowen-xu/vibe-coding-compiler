@@ -1,0 +1,15 @@
+---
+kind: data-structure
+id: game-of-life/engine/grid
+module: game-of-life/engine
+target: src/engine/grid
+---
+
+## Description
+Two-dimensional cellular automaton state grid representing live and dead cells across generations.
+
+## Fields
+- `cells` (`List<List<Bool>>`): Rectangular matrix of `rows x cols` boolean states where `true` denotes a live cell and `false` denotes a dead cell.
+
+## Invariants
+- [INV-GRID-01] All rows in a grid must share the same column count.

@@ -8,9 +8,8 @@ target: src/theme/
 Provides clean, high-contrast CSS themes for rendered HTML slide decks.
 - Non-Goal: Must not parse Markdown or depend on slide content.
 
-## Data
-- `export` `ThemeName`: `Union("midnight" | "paper")`.
-
 ## Grounding
+- DataStructures:
+  - `export` [ThemeName](./#theme-name.gnd): Supported presentation theme identifier (`midnight` or `paper`).
 - Algorithms:
   - `export` [get-theme-css](./@get-theme-css.gnd): Returns complete self-contained CSS for the chosen theme.

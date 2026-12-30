@@ -89,12 +89,14 @@ function formatOverviewTree(nodes                , indent = 0)         {
   const lines           = [];
   const pad = '  '.repeat(indent);
   for (const n of nodes) {
-    const exp = n.exportedAlgorithms.map((a) => a.id.split('/').pop()).join(', ');
+    const expDs = n.exportedDataStructures.map((d) => d.name).join(', ');
+    const expAlg = n.exportedAlgorithms.map((a) => a.id.split('/').pop()).join(', ');
     const lang = n.language ? ` [${n.language}]` : '';
     lines.push(
       `${pad}- [${n.health.toUpperCase()}] ${n.id}${lang} (${n.target}) — ${n.responsibility.split('\n')[0] ?? ''}`,
     );
-    if (exp) lines.push(`${pad}    exports: ${exp}`);
+    if (expDs) lines.push(`${pad}    data-structures: ${expDs}`);
+    if (expAlg) lines.push(`${pad}    exports: ${expAlg}`);
     if (n.children.length > 0) {
       lines.push(formatOverviewTree(n.children, indent + 1));
     }
@@ -115,6 +117,15 @@ function formatGraphDiff(diff                 )         {
   for (const m of diff.modules.renamed) lines.push(`  ~ module    ${m.fromId} -> ${m.toId} (${m.fromFile} -> ${m.toFile})`);
   for (const m of diff.modules.modified) {
     lines.push(`  * module    ${m.id}: ${m.changes.join(', ')}`);
+  }
+
+  for (const d of diff.dataStructures.added) lines.push(`  + data-str  ${d.id} (${d.name}) [${d.visibility}] (${d.file})`);
+  for (const d of diff.dataStructures.removed) {
+    lines.push(`  - data-str  ${d.id} (${d.name}) [${d.visibility}] (${d.file})${d.visibility === 'export' ? ' [BREAKING]' : ''}`);
+  }
+  for (const d of diff.dataStructures.renamed) lines.push(`  ~ data-str  ${d.fromId} -> ${d.toId} (${d.fromFile} -> ${d.toFile})`);
+  for (const d of diff.dataStructures.modified) {
+    lines.push(`  * data-str  ${d.id} [${d.visibility}]: ${d.changes.join(', ')}${d.breaking ? ' [BREAKING]' : ''}`);
   }
 
   for (const a of diff.algorithms.added) lines.push(`  + algorithm ${a.id} [${a.visibility}] (${a.file})`);
@@ -213,6 +224,7 @@ export async function runCli(argv          )                  {
             rootDir: result.graph.rootDir,
             counts: {
               modules: Object.keys(result.graph.modules).length,
+              dataStructures: Object.keys(result.graph.dataStructures).length,
               algorithms: Object.keys(result.graph.algorithms).length,
               invariants: Object.keys(result.graph.invariants).length,
               testSuites: Object.keys(result.graph.testSuites).length,
@@ -283,8 +295,8 @@ export async function runCli(argv          )                  {
     const dir = resolveDir(1);
     const kind =
       typeof flags.kind === 'string' &&
-      ['module', 'algorithm', 'invariant', 'testcase'].includes(flags.kind)
-        ? (flags.kind                                                     )
+      ['module', 'data-structure', 'algorithm', 'invariant', 'testcase'].includes(flags.kind)
+        ? (flags.kind                                                                        )
         : undefined;
     const result = compileWorkspace(dir);
     const hits = searchGraph(result.graph, {
@@ -372,7 +384,7 @@ export async function runCli(argv          )                  {
       }
       for (const lvl of plan.levels) {
         console.log(
-          `Level ${lvl.level}: ${lvl.algorithms.map((a) => a.id).join(', ')}`,
+          `Level ${lvl.level}: ${lvl.items.map((it) => `${it.kind === 'data-structure' ? '#' : '@'}${it.id}`).join(', ')}`,
         );
       }
     }

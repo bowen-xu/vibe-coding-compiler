@@ -1,4 +1,4 @@
-export type SpecKind = 'module' | 'algorithm';
+export type SpecKind = 'module' | 'data-structure' | 'algorithm';
 export type Visibility = 'export' | 'internal';
 export type DiagnosticSeverity = 'error' | 'warning';
 export type NodeHealth = 'healthy' | 'warning' | 'error';
@@ -18,8 +18,17 @@ export interface Diagnostic {
   hint?: string;
 }
 
-export interface DataItem {
+export interface FieldItem {
   name: string;
+  typeExpr: string;
+  description: string;
+  links: LinkRef[];
+  line: number;
+}
+
+export interface GroundingDataStructureRef {
+  label: string;
+  link: string;
   visibility: Visibility;
   description: string;
   line: number;
@@ -68,7 +77,12 @@ export interface LinkRef {
 
 export interface ModuleLimits {
   maxSubmodules?: number;
+  maxDataStructures?: number;
   maxAlgorithms?: number;
+}
+
+export interface DataStructureLimits {
+  maxLines?: number;
 }
 
 export interface AlgorithmLimits {
@@ -89,10 +103,31 @@ export interface ParsedModuleSpec {
   rawContent: string;
   responsibility: string;
   nonGoals: string[];
-  data: DataItem[];
   invariants: InvariantItem[];
   submodules: GroundingSubmoduleRef[];
+  dataStructures: GroundingDataStructureRef[];
   algorithms: GroundingAlgorithmRef[];
+  testSuites: TestSuiteSpec[];
+  sections: string[];
+}
+
+export interface ParsedDataStructureSpec {
+  kind: 'data-structure';
+  id: string;
+  module: string;
+  target: string;
+  language?: string;
+  limits: DataStructureLimits;
+  filePath: string;
+  relPath: string;
+  contentHash: string;
+  fieldsHash: string;
+  rawContent: string;
+  description: string;
+  nonGoals: string[];
+  fields: FieldItem[];
+  invariants: InvariantItem[];
+  refLinks: LinkRef[];
   testSuites: TestSuiteSpec[];
   sections: string[];
 }
@@ -102,6 +137,7 @@ export interface SignatureSpec {
   output: string;
   effects: string;
   raw: string;
+  links: LinkRef[];
 }
 
 export interface ParsedAlgorithmSpec {
@@ -125,7 +161,7 @@ export interface ParsedAlgorithmSpec {
   sections: string[];
 }
 
-export type ParsedSpec = ParsedModuleSpec | ParsedAlgorithmSpec;
+export type ParsedSpec = ParsedModuleSpec | ParsedDataStructureSpec | ParsedAlgorithmSpec;
 
 export interface ParseResult {
   spec?: ParsedSpec;
@@ -148,13 +184,38 @@ export interface ModuleNode {
   limits: ModuleLimits;
   responsibility: string;
   nonGoals: string[];
-  data: DataItem[];
   localInvariants: InvariantItem[];
   inheritedInvariantIds: string[];
   childModuleIds: string[];
+  dataStructureIds: string[];
   algorithmIds: string[];
   testSuiteIds: string[];
   contentHash: string;
+  health: NodeHealth;
+  rawContent: string;
+}
+
+export interface DataStructureNode {
+  nodeType: 'data-structure';
+  id: string;
+  name: string;
+  moduleId: string;
+  visibility: Visibility | 'unregistered';
+  filePath: string;
+  relPath: string;
+  target: string;
+  declaredLanguage?: string;
+  language: string;
+  limits: DataStructureLimits;
+  description: string;
+  nonGoals: string[];
+  fields: FieldItem[];
+  localInvariants: InvariantItem[];
+  inheritedInvariantIds: string[];
+  usedDataStructureIds: string[];
+  testSuiteIds: string[];
+  contentHash: string;
+  fieldsHash: string;
   health: NodeHealth;
   rawContent: string;
 }
@@ -176,6 +237,7 @@ export interface AlgorithmNode {
   localInvariants: InvariantItem[];
   inheritedInvariantIds: string[];
   calleeIds: string[];
+  usedDataStructureIds: string[];
   testSuiteIds: string[];
   contentHash: string;
   signatureHash: string;
@@ -223,6 +285,7 @@ export type GraphEdgeType =
   | 'GROUNDS'
   | 'DEPENDS'
   | 'CALLS'
+  | 'USES'
   | 'VERIFIES'
   | 'VIOLATION';
 
@@ -245,6 +308,7 @@ export interface VccGraph {
   defaultLanguage: string | null;
   rootModuleIds: string[];
   modules: Record<string, ModuleNode>;
+  dataStructures: Record<string, DataStructureNode>;
   algorithms: Record<string, AlgorithmNode>;
   invariants: Record<string, InvariantNode>;
   testSuites: Record<string, TestSuiteNode>;
@@ -262,6 +326,8 @@ export interface OverviewNode {
   language: string;
   responsibility: string;
   nonGoals: string[];
+  exportedDataStructures: Array<{ id: string; name: string; target: string }>;
+  internalDataStructureCount: number;
   exportedAlgorithms: Array<{ id: string; target: string }>;
   internalAlgorithmCount: number;
   invariantCount: number;
@@ -270,7 +336,7 @@ export interface OverviewNode {
 }
 
 export interface SearchHit {
-  kind: 'module' | 'algorithm' | 'invariant' | 'testcase';
+  kind: 'module' | 'data-structure' | 'algorithm' | 'invariant' | 'testcase';
   id: string;
   ownerId?: string;
   visibility?: Visibility | 'unregistered';
@@ -278,8 +344,22 @@ export interface SearchHit {
   summary: string;
 }
 
+export interface DataStructureSliceView {
+  id: string;
+  name: string;
+  moduleId: string;
+  visibility: Visibility | 'unregistered';
+  target: string;
+  language: string;
+  file: string;
+  description: string;
+  fields: Array<{ name: string; typeExpr: string; description: string }>;
+  invariants: Array<{ id: string; statement: string }>;
+}
+
 export interface SubgraphSlice {
-  algorithm: {
+  kind: 'algorithm' | 'data-structure';
+  algorithm?: {
     id: string;
     moduleId: string;
     visibility: Visibility | 'unregistered';
@@ -295,11 +375,29 @@ export interface SubgraphSlice {
       cases: Array<{ id: string; title: string; description: string }>;
     }>;
   };
+  dataStructure?: {
+    id: string;
+    name: string;
+    moduleId: string;
+    visibility: Visibility | 'unregistered';
+    target: string;
+    language: string;
+    file: string;
+    limits: DataStructureLimits;
+    description: string;
+    nonGoals: string[];
+    fields: Array<{ name: string; typeExpr: string; description: string }>;
+    testSuites: Array<{
+      name: string;
+      target: string;
+      cases: Array<{ id: string; title: string; description: string }>;
+    }>;
+  };
   owningModule: {
     id: string;
     responsibility: string;
     nonGoals: string[];
-    data: DataItem[];
+    dataStructures: DataStructureSliceView[];
     depends: string[];
   } | null;
   inheritedInvariants: Array<{
@@ -307,13 +405,14 @@ export interface SubgraphSlice {
     ownerId: string;
     statement: string;
   }>;
+  usedDataStructures: DataStructureSliceView[];
   callees: Array<{
     id: string;
     moduleId: string;
     visibility: Visibility | 'unregistered';
     target: string;
     signature: SignatureSpec;
-    exportedData: DataItem[];
+    exportedDataStructures: DataStructureSliceView[];
   }>;
   writeFence: string[];
 }
@@ -322,12 +421,21 @@ export interface ImpactReport {
   sourceId: string;
   sourceKind: SpecKind;
   affectedModules: string[];
+  affectedDataStructures: string[];
   affectedAlgorithms: string[];
   affectedTestCases: string[];
 }
 
 export interface CompilationPlanLevel {
   level: number;
+  items: Array<{
+    kind: 'data-structure' | 'algorithm';
+    id: string;
+    moduleId: string;
+    target: string;
+    testFiles: string[];
+    dependsOn: string[];
+  }>;
   algorithms: Array<{
     id: string;
     moduleId: string;
@@ -379,8 +487,18 @@ export interface ModuleDiffChange {
   changes: string[];
   dependsAdded: string[];
   dependsRemoved: string[];
-  dataAdded: string[];
-  dataRemoved: string[];
+}
+
+export interface DataStructureDiffChange {
+  id: string;
+  name: string;
+  file: string;
+  visibility: Visibility | 'unregistered';
+  breaking: boolean;
+  changes: string[];
+  fieldsAdded: string[];
+  fieldsRemoved: string[];
+  fieldsModified: string[];
 }
 
 export interface AlgorithmDiffChange {
@@ -405,6 +523,12 @@ export interface GraphDiffReport {
     renamed: Array<{ fromId: string; toId: string; fromFile: string; toFile: string }>;
     modified: ModuleDiffChange[];
   };
+  dataStructures: {
+    added: Array<{ id: string; name: string; file: string; visibility: Visibility | 'unregistered' }>;
+    removed: Array<{ id: string; name: string; file: string; visibility: Visibility | 'unregistered' }>;
+    renamed: Array<{ fromId: string; toId: string; fromFile: string; toFile: string }>;
+    modified: DataStructureDiffChange[];
+  };
   algorithms: {
     added: Array<{ id: string; file: string; visibility: Visibility | 'unregistered' }>;
     removed: Array<{ id: string; file: string; visibility: Visibility | 'unregistered' }>;
@@ -419,7 +543,7 @@ export interface GraphDiffReport {
 }
 
 export interface SymbolDefinition {
-  kind: 'module' | 'algorithm' | 'invariant' | 'type';
+  kind: 'module' | 'data-structure' | 'algorithm' | 'invariant';
   id: string;
   ownerId?: string;
   visibility?: Visibility | 'unregistered';
@@ -429,7 +553,7 @@ export interface SymbolDefinition {
 }
 
 export interface SymbolReference {
-  kind: 'CONTAINS' | 'DEPENDS' | 'GROUNDS' | 'CALLS' | 'INHERITS' | 'TYPE_REF';
+  kind: 'CONTAINS' | 'DEPENDS' | 'GROUNDS' | 'CALLS' | 'USES' | 'INHERITS' | 'TYPE_REF';
   fromId: string;
   file: string;
   line?: number;

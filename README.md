@@ -1,10 +1,10 @@
 # Vibe Coding Compiler (VCC) & GND Language
 
-> **Current Release:** `v0.2.0` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
+> **Current Release:** `v0.2.1` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
 
 **Vibe Coding Compiler (VCC)** is a deterministic compiler toolchain, graph engine, language tooling suite, and interactive WebUI for **GND (Grounded Natural Description Language, `.gnd`)**—a Markdown-compatible formal specification language designed to keep human architects firmly in control of LLM-driven development ("vibe coding").
 
-Instead of letting coding agents drift across a codebase through ad-hoc chat prompts, GND establishes a **hierarchical, machine-verifiable specification tree** where developers control architecture at every level of abstraction—from `arch.gnd` and nested `module`s down to `@`-prefixed executable `algorithm`s and 1:1 `[TC-xxx]` test cases—while VCC's formal Peggy PEG grammar and graph tooling constrain how coding agents navigate, refactor, generate, and verify target code.
+Instead of letting coding agents drift across a codebase through ad-hoc chat prompts, GND establishes a **hierarchical, machine-verifiable specification tree** where developers control architecture at every level of abstraction—from `arch.gnd` and nested `module`s to `#`-prefixed `data-structure`s and `@`-prefixed executable `algorithm`s with 1:1 `[TC-xxx]` test cases—while VCC's formal Peggy PEG grammar and graph tooling constrain how coding agents navigate, refactor, generate, and verify target code.
 
 ---
 
@@ -19,7 +19,8 @@ VCC turns human-authored **GND (`.gnd`)** specifications into verified target co
 1. **GND (`.gnd`)** is the human-readable source of truth (first-class source code, never disposable design docs):
    - Every project has exactly one root **`arch.gnd`** (`kind: module`) declaring the default target `language` and top-level `Invariants`.
    - **`module`** nodes (`module.gnd`) decompose responsibilities recursively and enforce `export` vs. `internal` encapsulation and acyclic `depends` allowlists.
-   - **`algorithm`** nodes (`@<name>.gnd`) ground modules onto concrete executable operations, may nest/call other visible algorithms, inherit ancestor invariants and `language` (with optional local override), and **must** define 1:1 `TestSuites` and `[TC-xxx]` test cases.
+   - **`data-structure`** nodes (`#<name>.gnd`) model pure, language-agnostic data structures (`## Description`, `## Fields`, `## Invariants`) without locking GND syntax to target-language type-system constructs.
+   - **`algorithm`** nodes (`@<name>.gnd`) ground modules onto concrete executable operations, may nest/call other visible algorithms and use visible data structures, inherit ancestor invariants and `language` (with optional local override), and **must** define 1:1 `TestSuites` and `[TC-xxx]` test cases.
 2. **VCC (`vcc`)** is the deterministic compiler, graph engine & language tooling suite:
    - Parses `.gnd` using a zero-runtime-dependency **Peggy PEG parser** (`grammar/gnd.peggy`)—no fragile regex hacks.
    - Builds **`VccGraph`** to power the live **WebUI visualizer** (`vcc serve`), **6 agent graph tools** (`overview`, `search`, `slice`, `impact`, `plan`, `fence`), and **4 standard language tools** (`diff`, `refs`, `rename`, `fmt`) with uniform `--root <dir>` support.
@@ -82,9 +83,9 @@ Expected output: current `vccVersion` & `gndSpecVersion`, `"ok": true`, and `OK:
 
 ### Updating Installed Skills
 
-- **Current version**: `v0.2.0` (`gnd-spec v0.1`, Git tag `v0.2.0`).
+- **Current version**: `v0.2.1` (`gnd-spec v0.1`, Git tag `v0.2.1`).
 - **If symlinked**: `cd "$VCC_REPO" && git pull && pnpm install && pnpm build` — all linked skills stay automatically up to date.
-- **If copied**: fetch the latest release tag (e.g., `v0.2.0`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
+- **If copied**: fetch the latest release tag (e.g., `v0.2.1`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
 
 ### Step 4 — How to Invoke the Installed Skills
 

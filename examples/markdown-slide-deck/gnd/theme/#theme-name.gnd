@@ -1,0 +1,12 @@
+---
+kind: data-structure
+id: markdown-slide-deck/theme/theme-name
+module: markdown-slide-deck/theme
+target: src/theme/theme-name
+---
+
+## Description
+Named visual theme identifier supported by the presentation deck stylesheet generator.
+
+## Fields
+- `value` (`String`): One of the supported built-in palette identifiers (`"midnight"` or `"paper"`).

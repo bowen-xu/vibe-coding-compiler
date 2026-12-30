@@ -8,9 +8,8 @@ target: src/ingest/
 Parses two-column `label,value` CSV text into clean, finite numeric data points (inherits `typescript`).
 - Non-Goal: Must not render SVG markup or compute chart coordinates.
 
-## Data
-- `export` `DataPoint`: `Record { label: String, value: Number }`.
-
 ## Grounding
+- DataStructures:
+  - `export` [DataPoint](./#data-point.gnd): Validated label-and-value CSV metric record.
 - Algorithms:
   - `export` [parse-series](./@parse-series.gnd): Parses CSV rows into validated `DataPoint[]`.

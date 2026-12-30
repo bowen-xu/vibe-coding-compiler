@@ -4,14 +4,17 @@ import { parse as parsePeg } from './generated/gnd-parser.mjs';
 import type { CstFrontmatter, CstSection } from './generated/gnd-parser.d.ts';
 import type {
   AlgorithmLimits,
-  DataItem,
+  DataStructureLimits,
   Diagnostic,
+  FieldItem,
   GroundingAlgorithmRef,
+  GroundingDataStructureRef,
   GroundingSubmoduleRef,
   InvariantItem,
   LinkRef,
   ModuleLimits,
   ParsedAlgorithmSpec,
+  ParsedDataStructureSpec,
   ParsedModuleSpec,
   ParseResult,
   SignatureSpec,
@@ -125,35 +128,54 @@ function lowerResponsibility(section: CstSection | undefined): {
   return { responsibility: descLines.join('\n'), nonGoals };
 }
 
-function lowerData(
+function lowerFields(
   section: CstSection | undefined,
   relPath: string,
   nodeId: string,
   diagnostics: Diagnostic[],
-): DataItem[] {
-  if (!section) return [];
-  const items: DataItem[] = [];
+): { fields: FieldItem[]; refLinks: LinkRef[] } {
+  if (!section) return { fields: [], refLinks: [] };
+  const fields: FieldItem[] = [];
+  const refLinks: LinkRef[] = [];
+
   for (const item of section.items ?? []) {
-    if (item.type === 'DataEntry') {
-      items.push({
-        visibility: item.visibility as Visibility,
+    const line = Number(item.line ?? section.line);
+    if (item.type === 'FieldEntry') {
+      const rawLinks = Array.isArray(item.links)
+        ? (item.links as Array<{ label?: string; link?: string; line?: number }>)
+        : [];
+      const links: LinkRef[] = [];
+      for (const ref of rawLinks) {
+        if (ref.link && ref.link.endsWith('.gnd')) {
+          const linkRef: LinkRef = {
+            label: ref.label ?? '',
+            link: ref.link,
+            line: Number(ref.line ?? line),
+          };
+          links.push(linkRef);
+          refLinks.push(linkRef);
+        }
+      }
+      fields.push({
         name: String(item.name ?? ''),
+        typeExpr: String(item.typeExpr ?? ''),
         description: String(item.description ?? ''),
-        line: Number(item.line ?? section.line),
+        links,
+        line,
       });
-    } else if (item.type === 'InvalidDataEntry') {
+    } else if (item.type === 'InvalidFieldEntry') {
       diagnostics.push({
-        code: 'ERR_INVALID_DATA_ITEM',
+        code: 'ERR_INVALID_FIELD',
         severity: 'error',
         nodeId,
         file: relPath,
-        line: Number(item.line ?? section.line),
-        message: `Invalid Data entry: "${String(item.raw ?? '')}".`,
-        hint: 'Use format: - `export` `TypeName`: description (or `internal`).',
+        line,
+        message: `Invalid Field entry: "${String(item.raw ?? '')}".`,
+        hint: 'Use format: - `fieldName` (`Type`): description (or - `fieldName`: description).',
       });
     }
   }
-  return items;
+  return { fields, refLinks };
 }
 
 function lowerInvariants(
@@ -193,18 +215,22 @@ function lowerGrounding(
   diagnostics: Diagnostic[],
 ): {
   submodules: GroundingSubmoduleRef[];
+  dataStructures: GroundingDataStructureRef[];
   algorithms: GroundingAlgorithmRef[];
 } {
   const submodules: GroundingSubmoduleRef[] = [];
+  const dataStructures: GroundingDataStructureRef[] = [];
   const algorithms: GroundingAlgorithmRef[] = [];
-  if (!section) return { submodules, algorithms };
+  if (!section) return { submodules, dataStructures, algorithms };
 
-  let mode: 'submodules' | 'algorithms' | null = null;
+  let mode: 'submodules' | 'data-structures' | 'algorithms' | null = null;
 
   for (const item of section.items ?? []) {
     const line = Number(item.line ?? section.line);
     if (item.type === 'GroundingGroup') {
-      mode = item.group === 'submodules' ? 'submodules' : 'algorithms';
+      if (item.group === 'submodules') mode = 'submodules';
+      else if (item.group === 'data-structures') mode = 'data-structures';
+      else mode = 'algorithms';
       continue;
     }
 
@@ -225,6 +251,36 @@ function lowerGrounding(
           line,
           message: `Invalid Submodule grounding reference at line ${line}.`,
           hint: 'Use format: - [name](./submodule/module.gnd): description.',
+        });
+      }
+    } else if (mode === 'data-structures') {
+      if (item.type === 'GroundingVisibleLink') {
+        dataStructures.push({
+          visibility: item.visibility as Visibility,
+          label: String(item.label ?? ''),
+          link: String(item.link ?? ''),
+          description: String(item.description ?? ''),
+          line,
+        });
+      } else if (item.type === 'GroundingPlainLink') {
+        diagnostics.push({
+          code: 'ERR_MISSING_VISIBILITY',
+          severity: 'error',
+          nodeId,
+          file: relPath,
+          line,
+          message: `Data structure grounding entry "[${String(item.label ?? '')}](${String(item.link ?? '')})" must specify visibility ("export" or "internal").`,
+          hint: 'Use format: - `export` [TypeName](./#type-name.gnd): description (or `internal`).',
+        });
+      } else {
+        diagnostics.push({
+          code: 'ERR_INVALID_GROUNDING_REF',
+          severity: 'error',
+          nodeId,
+          file: relPath,
+          line,
+          message: `Invalid DataStructure grounding reference: "${String(item.raw ?? '')}".`,
+          hint: 'Use format: - `export` [TypeName](./#type-name.gnd): description (or `internal`).',
         });
       }
     } else if (mode === 'algorithms') {
@@ -264,21 +320,22 @@ function lowerGrounding(
         nodeId,
         file: relPath,
         line,
-        message: 'Grounding entry appears before "Submodules:" or "Algorithms:".',
-        hint: 'Group entries under "- Submodules:" and/or "- Algorithms:".',
+        message: 'Grounding entry appears before "Submodules:", "DataStructures:", or "Algorithms:".',
+        hint: 'Group entries under "- Submodules:", "- DataStructures:", and/or "- Algorithms:".',
       });
     }
   }
 
-  return { submodules, algorithms };
+  return { submodules, dataStructures, algorithms };
 }
 
 function lowerSignature(section: CstSection | undefined): SignatureSpec {
-  if (!section) return { input: '', output: '', effects: '', raw: '' };
+  if (!section) return { input: '', output: '', effects: '', raw: '', links: [] };
   let input = '';
   let output = '';
   let effects = '';
   const rawLines: string[] = [];
+  const links: LinkRef[] = [];
 
   for (const item of section.items ?? []) {
     if (item.type === 'SignatureField') {
@@ -287,12 +344,24 @@ function lowerSignature(section: CstSection | undefined): SignatureSpec {
       else if (item.field === 'output') output = val;
       else if (item.field === 'effects') effects = val;
       rawLines.push(String(item.raw ?? ''));
+      const rawLinks = Array.isArray(item.links)
+        ? (item.links as Array<{ label?: string; link?: string; line?: number }>)
+        : [];
+      for (const ref of rawLinks) {
+        if (ref.link && ref.link.endsWith('.gnd')) {
+          links.push({
+            label: ref.label ?? '',
+            link: ref.link,
+            line: Number(ref.line ?? item.line ?? section.line),
+          });
+        }
+      }
     } else if (item.type === 'TextLine' && typeof item.raw === 'string') {
       rawLines.push(item.raw);
     }
   }
 
-  return { input, output, effects, raw: rawLines.join('\n') };
+  return { input, output, effects, raw: rawLines.join('\n'), links };
 }
 
 function lowerSteps(section: CstSection | undefined): {
@@ -477,14 +546,14 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       : undefined;
   const isArchRoot = basename(filePath) === 'arch.gnd';
 
-  if (kind !== 'module' && kind !== 'algorithm') {
+  if (kind !== 'module' && kind !== 'data-structure' && kind !== 'algorithm') {
     diagnostics.push({
       code: 'ERR_INVALID_KIND',
       severity: 'error',
       file: relPath,
       line: 1,
-      message: `Frontmatter "kind" must be "module" or "algorithm" (got ${JSON.stringify(kind)}).`,
-      hint: 'Set "kind: module" or "kind: algorithm" in frontmatter.',
+      message: `Frontmatter "kind" must be "module", "data-structure", or "algorithm" (got ${JSON.stringify(kind)}).`,
+      hint: 'Set "kind: module", "kind: data-structure", or "kind: algorithm" in frontmatter.',
     });
     return { diagnostics };
   }
@@ -551,6 +620,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
         : {};
     const limits: ModuleLimits = {};
     if (typeof rawLimits.maxSubmodules === 'number') limits.maxSubmodules = rawLimits.maxSubmodules;
+    if (typeof rawLimits.maxDataStructures === 'number') limits.maxDataStructures = rawLimits.maxDataStructures;
     if (typeof rawLimits.maxAlgorithms === 'number') limits.maxAlgorithms = rawLimits.maxAlgorithms;
 
     const respSection = sectionMap.get('responsibility');
@@ -566,6 +636,19 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       });
     }
 
+    const legacyDataSection = sectionMap.get('data');
+    if (legacyDataSection) {
+      diagnostics.push({
+        code: 'ERR_DEPRECATED_DATA_SECTION',
+        severity: 'error',
+        nodeId: id || undefined,
+        file: relPath,
+        line: legacyDataSection.line,
+        message: 'Inline "## Data" sections in module.gnd are removed; define data structures as standalone "kind: data-structure" (#<name>.gnd) files.',
+        hint: 'Create #<name>.gnd files with "kind: data-structure" and register them under "## Grounding -> DataStructures:".',
+      });
+    }
+
     const groundingSection = sectionMap.get('grounding');
     if (!groundingSection) {
       diagnostics.push({
@@ -575,14 +658,18 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
         file: relPath,
         line: 1,
         message: 'Module specification is missing required "## Grounding" section.',
-        hint: 'Add a "## Grounding" section listing Submodules and/or Algorithms.',
+        hint: 'Add a "## Grounding" section listing Submodules, DataStructures, and/or Algorithms.',
       });
     }
 
     const { responsibility, nonGoals } = lowerResponsibility(respSection);
-    const dataItems = lowerData(sectionMap.get('data'), relPath, id, diagnostics);
     const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
-    const { submodules, algorithms } = lowerGrounding(groundingSection, relPath, id, diagnostics);
+    const { submodules, dataStructures, algorithms } = lowerGrounding(
+      groundingSection,
+      relPath,
+      id,
+      diagnostics,
+    );
     const testSuites = lowerTestSuites(sectionMap.get('testsuites'), relPath, id, diagnostics);
 
     const spec: ParsedModuleSpec = {
@@ -599,10 +686,98 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       rawContent: normalized,
       responsibility,
       nonGoals,
-      data: dataItems,
       invariants,
       submodules,
+      dataStructures,
       algorithms,
+      testSuites,
+      sections: sectionNames,
+    };
+    return { spec, diagnostics };
+  }
+
+  if (kind === 'data-structure') {
+    const moduleId = typeof data.module === 'string' ? data.module.trim() : '';
+    if (!moduleId) {
+      diagnostics.push({
+        code: 'ERR_MISSING_MODULE',
+        severity: 'error',
+        nodeId: id || undefined,
+        file: relPath,
+        line: 1,
+        message: 'Data structure frontmatter must declare its owning "module" ID.',
+        hint: 'Add "module: <owning-module-id>" to frontmatter.',
+      });
+    }
+
+    const rawLimits =
+      data.limits && typeof data.limits === 'object' && !Array.isArray(data.limits)
+        ? (data.limits as Record<string, unknown>)
+        : {};
+    const limits: DataStructureLimits = {};
+    if (typeof rawLimits.maxLines === 'number') limits.maxLines = rawLimits.maxLines;
+
+    const descSection = sectionMap.get('description');
+    if (!descSection) {
+      diagnostics.push({
+        code: 'ERR_MISSING_SECTION',
+        severity: 'error',
+        nodeId: id || undefined,
+        file: relPath,
+        line: 1,
+        message: 'Data structure specification is missing required "## Description" section.',
+        hint: 'Add a "## Description" section explaining what this data structure models.',
+      });
+    }
+
+    const fieldsSection = sectionMap.get('fields');
+    if (!fieldsSection) {
+      diagnostics.push({
+        code: 'ERR_MISSING_SECTION',
+        severity: 'error',
+        nodeId: id || undefined,
+        file: relPath,
+        line: 1,
+        message: 'Data structure specification is missing required "## Fields" section.',
+        hint: 'Add a "## Fields" section listing the fields or elements of this data structure.',
+      });
+    }
+
+    const { responsibility: description, nonGoals } = lowerResponsibility(descSection);
+    const { fields, refLinks } = lowerFields(fieldsSection, relPath, id, diagnostics);
+    const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
+    const testSuites = lowerTestSuites(sectionMap.get('testsuites'), relPath, id, diagnostics);
+
+    if (fieldsSection && fields.length === 0) {
+      diagnostics.push({
+        code: 'ERR_EMPTY_FIELDS',
+        severity: 'error',
+        nodeId: id || undefined,
+        file: relPath,
+        line: fieldsSection.line,
+        message: 'Data structure "## Fields" must declare at least one field entry.',
+        hint: 'Add entries like: - `fieldName` (`String`): description.',
+      });
+    }
+
+    const fieldsCanonical = fields.map((f) => `${f.name}|${f.typeExpr}|${f.description}`).join('\n');
+    const spec: ParsedDataStructureSpec = {
+      kind: 'data-structure',
+      id,
+      module: moduleId,
+      target,
+      language,
+      limits,
+      filePath,
+      relPath,
+      contentHash,
+      fieldsHash: sha256(fieldsCanonical),
+      rawContent: normalized,
+      description,
+      nonGoals,
+      fields,
+      invariants,
+      refLinks,
       testSuites,
       sections: sectionNames,
     };

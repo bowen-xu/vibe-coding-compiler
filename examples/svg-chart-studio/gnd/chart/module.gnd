@@ -9,9 +9,8 @@ language: python
 Computes series statistics (mean, peak) and renders a publication-grade dark-slate vector SVG bar + trend line chart using Python standard library only.
 - Non-Goal: Must not require matplotlib, Pillow, or external fonts.
 
-## Data
-- `export` `ChartPoint`: `Record { label: String, value: Number }`.
-
 ## Grounding
+- DataStructures:
+  - `export` [ChartPoint](./#chart-point.gnd): Display label and numeric value rendered onto the SVG chart.
 - Algorithms:
   - `export` [render-svg-chart](./@render-svg-chart.gnd): Renders a styled 760x380 SVG chart with bars, trend polyline, mean dashed line, and summary badges.

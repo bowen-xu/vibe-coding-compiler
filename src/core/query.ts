@@ -1,6 +1,8 @@
 import type {
   CompilationPlan,
   CompilationPlanLevel,
+  DataStructureNode,
+  DataStructureSliceView,
   ImpactReport,
   OverviewNode,
   SearchHit,
@@ -8,11 +10,49 @@ import type {
   VccGraph,
 } from './types.ts';
 
+function toDataStructureSliceView(
+  graph: VccGraph,
+  ds: DataStructureNode,
+): DataStructureSliceView {
+  return {
+    id: ds.id,
+    name: ds.name,
+    moduleId: ds.moduleId,
+    visibility: ds.visibility,
+    target: ds.target,
+    language: ds.language,
+    file: ds.relPath,
+    description: ds.description,
+    fields: ds.fields.map((f) => ({
+      name: f.name,
+      typeExpr: f.typeExpr,
+      description: f.description,
+    })),
+    invariants: ds.localInvariants.map((inv) => ({
+      id: inv.id,
+      statement: inv.statement,
+    })),
+  };
+}
+
 export function getOverview(graph: VccGraph, maxDepth = 2): OverviewNode[] {
   function buildNode(modId: string, depth: number, visited: Set<string>): OverviewNode | null {
     const mod = graph.modules[modId];
     if (!mod || visited.has(modId)) return null;
     visited.add(modId);
+
+    const exportedDataStructures: Array<{ id: string; name: string; target: string }> = [];
+    let internalDataStructureCount = 0;
+
+    for (const dsId of mod.dataStructureIds) {
+      const ds = graph.dataStructures[dsId];
+      if (!ds) continue;
+      if (ds.visibility === 'export') {
+        exportedDataStructures.push({ id: ds.id, name: ds.name, target: ds.target });
+      } else {
+        internalDataStructureCount += 1;
+      }
+    }
 
     const exportedAlgorithms: Array<{ id: string; target: string }> = [];
     let internalAlgorithmCount = 0;
@@ -42,6 +82,8 @@ export function getOverview(graph: VccGraph, maxDepth = 2): OverviewNode[] {
       language: mod.language,
       responsibility: mod.responsibility,
       nonGoals: mod.nonGoals,
+      exportedDataStructures,
+      internalDataStructureCount,
       exportedAlgorithms,
       internalAlgorithmCount,
       invariantCount: mod.inheritedInvariantIds.length,
@@ -60,7 +102,7 @@ export function getOverview(graph: VccGraph, maxDepth = 2): OverviewNode[] {
 
 export interface SearchOptions {
   query?: string;
-  kind?: 'module' | 'algorithm' | 'invariant' | 'testcase';
+  kind?: 'module' | 'data-structure' | 'algorithm' | 'invariant' | 'testcase';
   exportedOnly?: boolean;
 }
 
@@ -73,13 +115,30 @@ export function searchGraph(graph: VccGraph, options: SearchOptions = {}): Searc
   if (!options.kind || options.kind === 'module') {
     for (const mod of Object.values(graph.modules)) {
       if (options.exportedOnly) continue;
-      const text = `${mod.id} ${mod.responsibility} ${mod.nonGoals.join(' ')} ${mod.data.map((d) => `${d.name} ${d.description}`).join(' ')}`;
+      const text = `${mod.id} ${mod.responsibility} ${mod.nonGoals.join(' ')}`;
       if (matches(text)) {
         hits.push({
           kind: 'module',
           id: mod.id,
           file: mod.relPath,
           summary: mod.responsibility.split('\n')[0] ?? '',
+        });
+      }
+    }
+  }
+
+  if (!options.kind || options.kind === 'data-structure') {
+    for (const ds of Object.values(graph.dataStructures)) {
+      if (options.exportedOnly && ds.visibility !== 'export') continue;
+      const text = `${ds.id} ${ds.name} ${ds.moduleId} ${ds.target} ${ds.description} ${ds.fields.map((f) => `${f.name} ${f.typeExpr} ${f.description}`).join(' ')}`;
+      if (matches(text)) {
+        hits.push({
+          kind: 'data-structure',
+          id: ds.id,
+          ownerId: ds.moduleId,
+          visibility: ds.visibility,
+          file: ds.relPath,
+          summary: `${ds.name} (${ds.fields.length} fields) — ${ds.description.split('\n')[0] ?? ''}`,
         });
       }
     }
@@ -137,22 +196,99 @@ export function searchGraph(graph: VccGraph, options: SearchOptions = {}): Searc
   return hits.sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
 }
 
-export function getWriteFence(graph: VccGraph, algorithmId: string): string[] | null {
-  const alg = graph.algorithms[algorithmId];
-  if (!alg) return null;
-  const paths = new Set<string>([alg.target]);
-  for (const suiteId of alg.testSuiteIds) {
-    const suite = graph.testSuites[suiteId];
-    if (suite) paths.add(suite.target);
+export function getWriteFence(graph: VccGraph, nodeId: string): string[] | null {
+  const alg = graph.algorithms[nodeId];
+  if (alg) {
+    const paths = new Set<string>([alg.target]);
+    for (const suiteId of alg.testSuiteIds) {
+      const suite = graph.testSuites[suiteId];
+      if (suite) paths.add(suite.target);
+    }
+    return [...paths];
   }
-  return [...paths];
+  const ds = graph.dataStructures[nodeId];
+  if (ds) {
+    const paths = new Set<string>([ds.target]);
+    for (const suiteId of ds.testSuiteIds) {
+      const suite = graph.testSuites[suiteId];
+      if (suite) paths.add(suite.target);
+    }
+    return [...paths];
+  }
+  return null;
 }
 
 export function sliceAlgorithmContext(
   graph: VccGraph,
-  algorithmId: string,
+  nodeId: string,
 ): SubgraphSlice | null {
-  const alg = graph.algorithms[algorithmId];
+  const ds = graph.dataStructures[nodeId];
+  if (ds) {
+    const ownerMod = graph.modules[ds.moduleId] ?? null;
+    const inheritedInvariants = ds.inheritedInvariantIds
+      .map((invId) => graph.invariants[invId])
+      .filter((inv): inv is NonNullable<typeof inv> => Boolean(inv))
+      .map((inv) => ({
+        id: inv.id,
+        ownerId: inv.ownerId,
+        statement: inv.statement,
+      }));
+    const testSuites = ds.testSuiteIds
+      .map((suiteId) => graph.testSuites[suiteId])
+      .filter((s): s is NonNullable<typeof s> => Boolean(s))
+      .map((suite) => ({
+        name: suite.name,
+        target: suite.target,
+        cases: suite.caseIds
+          .map((key) => graph.testCases[key])
+          .filter((tc): tc is NonNullable<typeof tc> => Boolean(tc))
+          .map((tc) => ({ id: tc.id, title: tc.title, description: tc.description })),
+      }));
+    const usedDataStructures = ds.usedDataStructureIds
+      .map((id) => graph.dataStructures[id])
+      .filter((n): n is NonNullable<typeof n> => Boolean(n))
+      .map((n) => toDataStructureSliceView(graph, n));
+
+    return {
+      kind: 'data-structure',
+      dataStructure: {
+        id: ds.id,
+        name: ds.name,
+        moduleId: ds.moduleId,
+        visibility: ds.visibility,
+        target: ds.target,
+        language: ds.language,
+        file: ds.relPath,
+        limits: ds.limits,
+        description: ds.description,
+        nonGoals: ds.nonGoals,
+        fields: ds.fields.map((f) => ({
+          name: f.name,
+          typeExpr: f.typeExpr,
+          description: f.description,
+        })),
+        testSuites,
+      },
+      owningModule: ownerMod
+        ? {
+            id: ownerMod.id,
+            responsibility: ownerMod.responsibility,
+            nonGoals: ownerMod.nonGoals,
+            dataStructures: ownerMod.dataStructureIds
+              .map((id) => graph.dataStructures[id])
+              .filter((n): n is NonNullable<typeof n> => Boolean(n))
+              .map((n) => toDataStructureSliceView(graph, n)),
+            depends: ownerMod.depends,
+          }
+        : null,
+      inheritedInvariants,
+      usedDataStructures,
+      callees: [],
+      writeFence: getWriteFence(graph, nodeId) ?? [],
+    };
+  }
+
+  const alg = graph.algorithms[nodeId];
   if (!alg) return null;
 
   const ownerMod = graph.modules[alg.moduleId] ?? null;
@@ -181,15 +317,22 @@ export function sliceAlgorithmContext(
         })),
     }));
 
+  const usedDataStructures = alg.usedDataStructureIds
+    .map((id) => graph.dataStructures[id])
+    .filter((n): n is NonNullable<typeof n> => Boolean(n))
+    .map((n) => toDataStructureSliceView(graph, n));
+
   const callees = alg.calleeIds
     .map((calleeId) => graph.algorithms[calleeId])
     .filter((c): c is NonNullable<typeof c> => Boolean(c))
     .map((callee) => {
       const calleeMod = graph.modules[callee.moduleId];
-      const exportedData = calleeMod
-        ? callee.moduleId === alg.moduleId
-          ? calleeMod.data
-          : calleeMod.data.filter((d) => d.visibility === 'export')
+      const exportedDataStructures = calleeMod
+        ? calleeMod.dataStructureIds
+            .map((id) => graph.dataStructures[id])
+            .filter((n): n is NonNullable<typeof n> => Boolean(n))
+            .filter((n) => callee.moduleId === alg.moduleId || n.visibility === 'export')
+            .map((n) => toDataStructureSliceView(graph, n))
         : [];
       return {
         id: callee.id,
@@ -197,11 +340,12 @@ export function sliceAlgorithmContext(
         visibility: callee.visibility,
         target: callee.target,
         signature: callee.signature,
-        exportedData,
+        exportedDataStructures,
       };
     });
 
   return {
+    kind: 'algorithm',
     algorithm: {
       id: alg.id,
       moduleId: alg.moduleId,
@@ -219,22 +363,27 @@ export function sliceAlgorithmContext(
           id: ownerMod.id,
           responsibility: ownerMod.responsibility,
           nonGoals: ownerMod.nonGoals,
-          data: ownerMod.data,
+          dataStructures: ownerMod.dataStructureIds
+            .map((id) => graph.dataStructures[id])
+            .filter((n): n is NonNullable<typeof n> => Boolean(n))
+            .map((n) => toDataStructureSliceView(graph, n)),
           depends: ownerMod.depends,
         }
       : null,
     inheritedInvariants,
+    usedDataStructures,
     callees,
-    writeFence: getWriteFence(graph, algorithmId) ?? [],
+    writeFence: getWriteFence(graph, nodeId) ?? [],
   };
 }
 
 export function computeImpact(graph: VccGraph, nodeId: string): ImpactReport | null {
   const isModule = Boolean(graph.modules[nodeId]);
+  const isDs = Boolean(graph.dataStructures[nodeId]);
   const isAlg = Boolean(graph.algorithms[nodeId]);
-  if (!isModule && !isAlg) return null;
+  if (!isModule && !isDs && !isAlg) return null;
 
-  // Build reverse call map: callee -> callers[]
+  // Reverse CALLS: calleeAlg -> callerAlgs[]
   const reverseCalls = new Map<string, string[]>();
   for (const alg of Object.values(graph.algorithms)) {
     for (const calleeId of alg.calleeIds) {
@@ -244,7 +393,25 @@ export function computeImpact(graph: VccGraph, nodeId: string): ImpactReport | n
     }
   }
 
-  // Build reverse module dependency map: dep -> dependentModules[]
+  // Reverse USES: targetDS -> using DS / Alg IDs
+  const reverseUsesDs = new Map<string, string[]>();
+  const reverseUsesAlg = new Map<string, string[]>();
+  for (const ds of Object.values(graph.dataStructures)) {
+    for (const usedId of ds.usedDataStructureIds) {
+      const arr = reverseUsesDs.get(usedId) ?? [];
+      arr.push(ds.id);
+      reverseUsesDs.set(usedId, arr);
+    }
+  }
+  for (const alg of Object.values(graph.algorithms)) {
+    for (const usedId of alg.usedDataStructureIds) {
+      const arr = reverseUsesAlg.get(usedId) ?? [];
+      arr.push(alg.id);
+      reverseUsesAlg.set(usedId, arr);
+    }
+  }
+
+  // Reverse module DEPENDS / CONTAINS
   const reverseModDeps = new Map<string, string[]>();
   for (const mod of Object.values(graph.modules)) {
     for (const dep of mod.depends) {
@@ -259,21 +426,38 @@ export function computeImpact(graph: VccGraph, nodeId: string): ImpactReport | n
     }
   }
 
+  const affectedDataStructures = new Set<string>();
   const affectedAlgorithms = new Set<string>();
   const affectedModules = new Set<string>();
 
+  const dsQueue: string[] = [];
   const algQueue: string[] = [];
   const modQueue: string[] = [];
 
   if (isAlg) {
     algQueue.push(nodeId);
+  } else if (isDs) {
+    dsQueue.push(nodeId);
   } else {
     modQueue.push(nodeId);
     const mod = graph.modules[nodeId];
     if (mod) {
-      for (const algId of mod.algorithmIds) {
-        algQueue.push(algId);
-      }
+      for (const dsId of mod.dataStructureIds) dsQueue.push(dsId);
+      for (const algId of mod.algorithmIds) algQueue.push(algId);
+    }
+  }
+
+  while (dsQueue.length > 0) {
+    const curr = dsQueue.shift();
+    if (!curr || affectedDataStructures.has(curr)) continue;
+    affectedDataStructures.add(curr);
+    const currDs = graph.dataStructures[curr];
+    if (currDs) affectedModules.add(currDs.moduleId);
+    for (const parentDsId of reverseUsesDs.get(curr) ?? []) {
+      if (!affectedDataStructures.has(parentDsId)) dsQueue.push(parentDsId);
+    }
+    for (const usingAlgId of reverseUsesAlg.get(curr) ?? []) {
+      if (!affectedAlgorithms.has(usingAlgId)) algQueue.push(usingAlgId);
     }
   }
 
@@ -302,6 +486,18 @@ export function computeImpact(graph: VccGraph, nodeId: string): ImpactReport | n
   }
 
   const affectedTestCases = new Set<string>();
+  for (const dsId of affectedDataStructures) {
+    const ds = graph.dataStructures[dsId];
+    if (!ds) continue;
+    for (const suiteId of ds.testSuiteIds) {
+      const suite = graph.testSuites[suiteId];
+      if (!suite) continue;
+      for (const key of suite.caseIds) {
+        const tc = graph.testCases[key];
+        if (tc) affectedTestCases.add(tc.id);
+      }
+    }
+  }
   for (const algId of affectedAlgorithms) {
     const alg = graph.algorithms[algId];
     if (!alg) continue;
@@ -329,24 +525,37 @@ export function computeImpact(graph: VccGraph, nodeId: string): ImpactReport | n
 
   return {
     sourceId: nodeId,
-    sourceKind: isModule ? 'module' : 'algorithm',
+    sourceKind: isModule ? 'module' : isDs ? 'data-structure' : 'algorithm',
     affectedModules: [...affectedModules].sort(),
+    affectedDataStructures: [...affectedDataStructures].sort(),
     affectedAlgorithms: [...affectedAlgorithms].sort(),
     affectedTestCases: [...affectedTestCases].sort(),
   };
 }
 
 export function computeCompilationPlan(graph: VccGraph): CompilationPlan {
+  const dsIds = Object.keys(graph.dataStructures).sort();
   const algIds = Object.keys(graph.algorithms).sort();
-  // Dependency: caller depends on callee (ignoring explicit self-recursion)
+  const allIds = [...dsIds, ...algIds].sort();
+
   const deps = new Map<string, Set<string>>();
   const dependents = new Map<string, string[]>();
 
-  for (const id of algIds) {
+  for (const id of allIds) {
     deps.set(id, new Set());
     dependents.set(id, []);
   }
 
+  // DataStructure depends on used DataStructures
+  for (const ds of Object.values(graph.dataStructures)) {
+    for (const usedId of ds.usedDataStructureIds) {
+      if (usedId === ds.id || !graph.dataStructures[usedId]) continue;
+      deps.get(ds.id)?.add(usedId);
+      dependents.get(usedId)?.push(ds.id);
+    }
+  }
+
+  // Algorithm depends on callee Algorithms, used DataStructures, and owning module DataStructures
   for (const alg of Object.values(graph.algorithms)) {
     for (const calleeId of alg.calleeIds) {
       if (calleeId === alg.id && alg.recursive) continue;
@@ -354,53 +563,72 @@ export function computeCompilationPlan(graph: VccGraph): CompilationPlan {
       deps.get(alg.id)?.add(calleeId);
       dependents.get(calleeId)?.push(alg.id);
     }
+    for (const usedId of alg.usedDataStructureIds) {
+      if (!graph.dataStructures[usedId]) continue;
+      deps.get(alg.id)?.add(usedId);
+      dependents.get(usedId)?.push(alg.id);
+    }
   }
 
   const inDegree = new Map<string, number>();
-  for (const id of algIds) {
+  for (const id of allIds) {
     inDegree.set(id, deps.get(id)?.size ?? 0);
   }
 
   const levels: CompilationPlanLevel[] = [];
-  let ready = algIds.filter((id) => (inDegree.get(id) ?? 0) === 0);
+  let ready = allIds.filter((id) => (inDegree.get(id) ?? 0) === 0);
   const scheduled = new Set<string>();
   let levelIdx = 0;
 
   while (ready.length > 0) {
     ready.sort();
+    const levelItems: CompilationPlanLevel['items'] = [];
     const levelAlgs: CompilationPlanLevel['algorithms'] = [];
     const nextReady: string[] = [];
 
     for (const id of ready) {
       scheduled.add(id);
+      const ds = graph.dataStructures[id];
       const alg = graph.algorithms[id];
-      if (!alg) continue;
-      const testFiles = alg.testSuiteIds
+      const node = ds ?? alg;
+      if (!node) continue;
+      const testFiles = node.testSuiteIds
         .map((sId) => graph.testSuites[sId]?.target)
         .filter((t): t is string => Boolean(t));
-      levelAlgs.push({
-        id: alg.id,
-        moduleId: alg.moduleId,
-        target: alg.target,
+      const dependsOn = [...(deps.get(id) ?? [])].sort();
+
+      levelItems.push({
+        kind: ds ? 'data-structure' : 'algorithm',
+        id: node.id,
+        moduleId: node.moduleId,
+        target: node.target,
         testFiles,
-        dependsOn: [...(deps.get(id) ?? [])].sort(),
+        dependsOn,
       });
 
-      for (const callerId of dependents.get(id) ?? []) {
-        const nextDeg = (inDegree.get(callerId) ?? 0) - 1;
-        inDegree.set(callerId, nextDeg);
-        if (nextDeg === 0) {
-          nextReady.push(callerId);
-        }
+      if (alg) {
+        levelAlgs.push({
+          id: alg.id,
+          moduleId: alg.moduleId,
+          target: alg.target,
+          testFiles,
+          dependsOn,
+        });
+      }
+
+      for (const depBy of dependents.get(id) ?? []) {
+        const nextDeg = (inDegree.get(depBy) ?? 0) - 1;
+        inDegree.set(depBy, nextDeg);
+        if (nextDeg === 0) nextReady.push(depBy);
       }
     }
 
-    levels.push({ level: levelIdx, algorithms: levelAlgs });
+    levels.push({ level: levelIdx, items: levelItems, algorithms: levelAlgs });
     levelIdx += 1;
     ready = nextReady;
   }
 
-  const cycleNodes = algIds.filter((id) => !scheduled.has(id));
+  const cycleNodes = allIds.filter((id) => !scheduled.has(id));
   return {
     hasCycle: cycleNodes.length > 0,
     cycleNodes,

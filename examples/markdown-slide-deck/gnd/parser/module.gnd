@@ -8,9 +8,8 @@ target: src/parser/
 Parses `---`-delimited Markdown text into structured slide objects (title, subtitle, bullet items, and paragraphs).
 - Non-Goal: Must not emit raw HTML strings or CSS styles.
 
-## Data
-- `export` `Slide`: `Record { title: String, subtitle: Optional<String>, bullets: List<String>, paragraphs: List<String> }`.
-
 ## Grounding
+- DataStructures:
+  - `export` [Slide](./#slide.gnd): Structured presentation slide with title, subtitle, bullets, and paragraphs.
 - Algorithms:
   - `export` [parse-slides](./@parse-slides.gnd): Splits raw Markdown into an ordered array of `Slide` objects.

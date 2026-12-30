@@ -341,15 +341,20 @@ export function renderWebUiHtml()         {
         impacted ? 'impacted' : '',
       ].filter(Boolean).join(' ');
 
-      const hasKids = mod.childModuleIds.length > 0 || mod.algorithmIds.length > 0;
+      const hasKids =
+        mod.childModuleIds.length > 0 ||
+        (mod.dataStructureIds && mod.dataStructureIds.length > 0) ||
+        mod.algorithmIds.length > 0;
       const shortDesc = (mod.responsibility || '').split('\\n')[0] || '';
 
       let bodyHtml = '';
       if (!isCollapsed && hasKids) {
+        const dsHtml = (mod.dataStructureIds || []).map((dsId) => renderDataStructure(dsId)).join('');
         const algsHtml = mod.algorithmIds.map((algId) => renderAlgorithm(algId)).join('');
         const childrenHtml = mod.childModuleIds.map((cid) => renderModule(cid, depth + 1)).join('');
         bodyHtml = \`
           <div class="module-body">
+            \${dsHtml ? \`<div class="module-algs">\${dsHtml}</div>\` : ''}
             \${algsHtml ? \`<div class="module-algs">\${algsHtml}</div>\` : ''}
             \${childrenHtml ? \`<div class="module-children">\${childrenHtml}</div>\` : ''}
           </div>
@@ -367,12 +372,49 @@ export function renderWebUiHtml()         {
               \${mod.declaredLanguage ? \`<span class="vis-tag internal">\${esc(mod.declaredLanguage)}</span>\` : ''}
             </div>
             <div class="module-meta">
+              <span>\${(mod.dataStructureIds || []).length} ds</span>
               <span>\${mod.algorithmIds.length} alg</span>
               <span>\${mod.inheritedInvariantIds.length} inv</span>
             </div>
           </div>
           \${shortDesc ? \`<div class="module-desc">\${esc(shortDesc)}</div>\` : ''}
           \${bodyHtml}
+        </div>
+      \`;
+    }
+
+    function renderDataStructure(dsId) {
+      const graph = state.data.graph;
+      const ds = (graph.dataStructures || {})[dsId];
+      if (!ds) return '';
+      const isSelected = state.selectedId === dsId;
+      const dimmed = state.searchQuery && !matchesSearch(ds);
+      const impacted = state.impactSet.has(dsId);
+      const auditEntry = state.data.audit?.entries?.find((e) => e.algorithmId === dsId);
+      const locLabel = auditEntry && auditEntry.exists ? \`\${auditEntry.lineCount}L\` : '';
+
+      const classes = [
+        'alg-node',
+        ds.visibility,
+        \`health-\${ds.health}\`,
+        isSelected ? 'selected' : '',
+        dimmed ? 'dimmed' : '',
+        impacted ? 'impacted' : '',
+      ].filter(Boolean).join(' ');
+
+      return \`
+        <div class="\${classes}" data-node-id="\${esc(dsId)}" data-node-kind="data-structure" data-select-id="\${esc(dsId)}" data-select-kind="data-structure">
+          <div class="alg-top">
+            <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+              <span class="health-dot \${ds.health}"></span>
+              <span class="alg-name" title="\${esc(ds.id)}">#\${esc(ds.name)}</span>
+            </span>
+            <span class="vis-tag \${ds.visibility}">\${esc(ds.visibility)}</span>
+          </div>
+          <div class="alg-sub">
+            <span>\${ds.fields.length} fields</span>
+            <span>\${esc(locLabel)}</span>
+          </div>
         </div>
       \`;
     }
@@ -437,18 +479,18 @@ export function renderWebUiHtml()         {
       }
 
       for (const edge of graph.edges) {
-        if (edge.type === 'CALLS' && !state.showCalls) continue;
+        if ((edge.type === 'CALLS' || edge.type === 'USES') && !state.showCalls) continue;
         if (edge.type === 'DEPENDS' && !state.showDeps) continue;
-        if (edge.type !== 'CALLS' && edge.type !== 'DEPENDS' && edge.type !== 'VIOLATION') continue;
+        if (edge.type !== 'CALLS' && edge.type !== 'USES' && edge.type !== 'DEPENDS' && edge.type !== 'VIOLATION') continue;
 
         const a = getAnchor(edge.from);
         const b = getAnchor(edge.to);
         if (!a || !b) continue;
 
         const isHighlighted = state.selectedId && (edge.from === state.selectedId || edge.to === state.selectedId);
-        const stroke = edge.type === 'VIOLATION' ? '#f25f5c' : edge.type === 'DEPENDS' ? '#a78bfa' : '#5b9cf6';
+        const stroke = edge.type === 'VIOLATION' ? '#f25f5c' : edge.type === 'DEPENDS' ? '#a78bfa' : edge.type === 'USES' ? '#22d3ee' : '#5b9cf6';
         const marker = edge.type === 'VIOLATION' ? 'url(#arrow-viol)' : edge.type === 'DEPENDS' ? 'url(#arrow-dep)' : 'url(#arrow-call)';
-        const dash = edge.type === 'DEPENDS' ? '6 4' : edge.type === 'VIOLATION' ? '4 3' : '';
+        const dash = edge.type === 'DEPENDS' ? '6 4' : edge.type === 'USES' ? '3 3' : edge.type === 'VIOLATION' ? '4 3' : '';
         const opacity = state.selectedId ? (isHighlighted ? 0.95 : 0.16) : (edge.type === 'VIOLATION' ? 0.95 : 0.6);
         const width = edge.type === 'VIOLATION' || isHighlighted ? 2.2 : 1.5;
 
@@ -469,12 +511,16 @@ export function renderWebUiHtml()         {
       if (state.agentCache[id]) return state.agentCache[id];
       const [impactRes, sliceRes] = await Promise.all([
         fetch('/api/impact?id=' + encodeURIComponent(id)),
-        kind === 'algorithm' ? fetch('/api/slice?id=' + encodeURIComponent(id)) : Promise.resolve(null),
+        (kind === 'algorithm' || kind === 'data-structure') ? fetch('/api/slice?id=' + encodeURIComponent(id)) : Promise.resolve(null),
       ]);
       const impact = impactRes.ok ? await impactRes.json() : null;
       const slice = sliceRes && sliceRes.ok ? await sliceRes.json() : null;
       state.agentCache[id] = { impact, slice };
-      state.impactSet = new Set([...(impact?.affectedModules || []), ...(impact?.affectedAlgorithms || [])]);
+      state.impactSet = new Set([
+        ...(impact?.affectedModules || []),
+        ...(impact?.affectedDataStructures || []),
+        ...(impact?.affectedAlgorithms || []),
+      ]);
       renderGraphOnly();
       renderInspector();
     }
@@ -487,12 +533,16 @@ export function renderWebUiHtml()         {
       $diagBadge.textContent = diags.length ? \`(\${diags.length})\` : '';
 
       const node = state.selectedId
-        ? (state.selectedKind === 'module' ? graph.modules[state.selectedId] : graph.algorithms[state.selectedId])
+        ? (state.selectedKind === 'module'
+            ? graph.modules[state.selectedId]
+            : state.selectedKind === 'data-structure'
+              ? (graph.dataStructures || {})[state.selectedId]
+              : graph.algorithms[state.selectedId])
         : null;
 
       if (!node) {
         $inspectorTitle.textContent = 'Workspace Overview';
-        $inspectorSub.textContent = \`\${Object.keys(graph.modules).length} modules · \${Object.keys(graph.algorithms).length} algorithms · \${Object.keys(graph.testCases).length} test cases\`;
+        $inspectorSub.textContent = \`\${Object.keys(graph.modules).length} modules · \${Object.keys(graph.dataStructures || {}).length} data-structures · \${Object.keys(graph.algorithms).length} algorithms · \${Object.keys(graph.testCases).length} test cases\`;
       } else {
         $inspectorTitle.textContent = node.id;
         $inspectorSub.textContent = \`\${node.nodeType.toUpperCase()} · \${node.language || 'unspecified'} · \${node.relPath} → \${node.target}\`;
@@ -574,11 +624,15 @@ export function renderWebUiHtml()         {
             </div>
           </div>
         \`);
-        if (node.data.length) {
+        if (node.dataStructureIds && node.dataStructureIds.length) {
           parts.push(\`
             <div>
-              <div class="section-label">Data Contracts</div>
-              \${node.data.map((d) => \`<div class="inv-item"><span class="vis-tag \${d.visibility}">\${d.visibility}</span> <span class="code-badge">\${esc(d.name)}</span> — \${esc(d.description)}</div>\`).join('')}
+              <div class="section-label">Grounded Data Structures</div>
+              \${node.dataStructureIds.map((dsId) => {
+                const d = (graph.dataStructures || {})[dsId];
+                if (!d) return '';
+                return \`<div class="inv-item"><span class="vis-tag \${d.visibility}">\${d.visibility}</span> <span class="code-badge">#\${esc(d.name)}</span> — \${esc(d.description.split('\\n')[0] || '')}</div>\`;
+              }).join('')}
             </div>
           \`);
         }
@@ -587,6 +641,24 @@ export function renderWebUiHtml()         {
             <div>
               <div class="section-label">Allowed Dependencies</div>
               <div class="card" style="font-family:var(--mono);">\${node.depends.map((d) => esc(d)).join(', ')}</div>
+            </div>
+          \`);
+        }
+      } else if (node.nodeType === 'data-structure') {
+        parts.push(\`
+          <div>
+            <div class="section-label">Description & Visibility</div>
+            <div class="card">
+              <div><span class="vis-tag \${node.visibility}">\${esc(node.visibility)}</span> · Module: <span class="code-badge">\${esc(node.moduleId)}</span></div>
+              <div style="margin-top:6px;">\${esc(node.description || '(none)')}</div>
+            </div>
+          </div>
+        \`);
+        if (node.fields && node.fields.length) {
+          parts.push(\`
+            <div>
+              <div class="section-label">Fields</div>
+              \${node.fields.map((f) => \`<div class="inv-item"><span class="code-badge">\${esc(f.name)}</span> \${f.typeExpr ? \`<span style="color:var(--muted);font-family:var(--mono);font-size:11px;">(\${esc(f.typeExpr)})</span>\` : ''} — \${esc(f.description)}</div>\`).join('')}
             </div>
           \`);
         }
@@ -663,7 +735,7 @@ export function renderWebUiHtml()         {
       const errs = (state.data.diagnostics || []).filter((d) => d.severity === 'error').length;
       $statusPill.className = 'status-pill ' + (errs === 0 ? 'ok' : 'err');
       $statusPill.textContent = errs === 0 ? 'Spec Valid' : \`\${errs} Error(s)\`;
-      $summaryCounts.textContent = \`\${graph.defaultLanguage ? graph.defaultLanguage + ' · ' : ''}\${Object.keys(graph.modules).length} modules · \${Object.keys(graph.algorithms).length} algorithms · \${Object.keys(graph.testCases).length} testcases\`;
+      $summaryCounts.textContent = \`\${graph.defaultLanguage ? graph.defaultLanguage + ' · ' : ''}\${Object.keys(graph.modules).length} modules · \${Object.keys(graph.dataStructures || {}).length} data-structures · \${Object.keys(graph.algorithms).length} algorithms · \${Object.keys(graph.testCases).length} testcases\`;
       renderGraphOnly();
       renderInspector();
     }

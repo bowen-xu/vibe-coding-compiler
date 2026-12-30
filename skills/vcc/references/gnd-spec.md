@@ -8,28 +8,32 @@ This specification is designed to be read by both **human architects** and **LLM
 
 ---
 
-## 1. Core Model: Two First-Class Node Kinds
+## 1. Core Model: Three First-Class Node Kinds
 
-GND defines exactly two first-class specification kinds, declared via the `kind` field in YAML frontmatter:
+GND defines exactly three first-class specification kinds, declared via the `kind` field in YAML frontmatter:
 
-1. **`module` (Structural & Responsibility Space)**
-   - Describes a cohesive unit of responsibility with explicit boundaries, non-goals, data contracts, inheritable invariants, and dependency allowlists.
-   - **The top-level system architecture (`architecture`) is simply the root `module`** (a `module` with no parent). No separate architecture kind exists.
-   - A `module` decomposes recursively into child `module`s and must ultimately **ground** its responsibilities onto concrete `algorithm`s.
-2. **`algorithm` (Execution & Computation Space)**
+1. **`module` (Architecture & Responsibility Space)**
+   - Describes a cohesive unit of responsibility with explicit boundaries, non-goals, inheritable invariants, and dependency allowlists.
+   - **The top-level system architecture (`architecture`) is simply the root `module`** (`arch.gnd`, a `module` with no parent). No separate architecture kind exists.
+   - A `module` decomposes recursively into child `module`s and **grounds** onto concrete `data-structure`s and/or `algorithm`s.
+2. **`data-structure` (Data Shape & Invariant Space — `#<name>.gnd`)**
+   - Describes a pure, language-agnostic data structure: what it models (`## Description`), its fields/elements (`## Fields`), structural invariants (`## Invariants`), and optional `## TestSuites`.
+   - **No type-system syntax lock-in**: GND intentionally does **not** make `Union`, `Trait`, `Protocol`, or `Alias` first-class syntax constraints; those are target-language implementation choices or module-level design conventions.
+   - Every `data-structure` belongs to exactly one `module`, inherits ancestor invariants and `language`, and can link to other visible `data-structure`s in `## Fields` (`USES` edges).
+3. **`algorithm` (Execution & Computation Space — `@<name>.gnd`)**
    - Describes how executable operations are organized so they can be compiled directly into target source code.
    - Every `algorithm` belongs to exactly one `module` and automatically inherits all invariants and dependency rules from its owning `module` ancestor chain.
-   - **Algorithms can nest/call other algorithms** (analogous to function calls) to decompose complex logic cleanly.
+   - **Algorithms can nest/call other algorithms** (analogous to function calls) and use visible `data-structure`s.
    - Every `algorithm` **must** declare explicit `TestSuites` and `TestCases` that map 1:1 to concrete test files and test cases.
 
 ```text
-[module: root-architecture]
-  ├── [module: subsystem-a]                        <-- module nests module (decomposition)
-  │     ├── (ground) -> [algorithm: entry-alg]     <-- module grounds onto algorithm
-  │     │                 ├── (call) -> [algorithm: helper-1]   <-- algorithm nests algorithm
-  │     │                 └── (call) -> [algorithm: helper-2]
+[module: root-architecture (arch.gnd)]
+  ├── [module: subsystem-a (module.gnd)]            <-- module nests module (decomposition)
+  │     ├── (ground) -> [data-structure: #state]    <-- module grounds onto data-structure
+  │     ├── (ground) -> [algorithm: @entry-alg]     <-- module grounds onto algorithm
+  │     │                 ├── (uses) -> [#state]
+  │     │                 └── (call) -> [@helper-1] <-- algorithm nests algorithm
   │     └── [module: sub-a1]
-  │           └── (ground) -> [algorithm: ...]
   └── [module: subsystem-b]
 ```
 
@@ -43,12 +47,16 @@ GND defines exactly two first-class specification kinds, declared via the `kind`
   - `arch.gnd` **must declare the project's default target programming `language`** in frontmatter (e.g., `language: typescript`, `language: python`, `language: go`, `language: rust`).
   - All other `.gnd` files (child `module`s and `algorithm`s) **inherit `language` top-down** from `arch.gnd` through their ancestor chain, and may optionally declare `language: <override>` in frontmatter to override the target language for a specific submodule subtree or algorithm.
   - Every non-root `module` must be reachable from `arch.gnd` via `## Grounding -> Submodules` (no detached orphan modules).
+- **Required Data Structure Filename Prefix (`#<name>.gnd`)**:
+  - Every `data-structure` (`kind: data-structure`) specification file **must have a filename starting with `#`** (e.g., `#session-state.gnd`, `#slide.gnd`).
+  - `vcc check` enforces this rule deterministically via `ERR_DATA_STRUCTURE_FILENAME`.
 - **Required Algorithm Filename Prefix (`@<algorithm-name>.gnd`)**:
   - Every `algorithm` (`kind: algorithm`) specification file **must have a filename starting with `@`** (e.g., `@run-turn.gnd`, `@dispatch-tools.gnd`).
-  - `vcc check` enforces this rule deterministically via `ERR_ALGORITHM_FILENAME`. Using `@` visually distinguishes executable algorithms from `arch.gnd` / `module.gnd`, groups algorithms cleanly at the top of each module directory, and remains valid across Windows, macOS, Linux, Git, shells, and Markdown.
+  - `vcc check` enforces this rule deterministically via `ERR_ALGORITHM_FILENAME`. Using `#` for data structures and `@` for algorithms visually distinguishes them from `arch.gnd` / `module.gnd`, groups them cleanly at the top of each module directory, and remains valid across Windows, macOS, Linux, Git, shells, and Markdown.
 - **Recommended isomorphic layout**: Directory nesting mirrors the `module` hierarchy:
   - The root architecture lives at `arch.gnd`.
   - Each child `module` lives in its own directory with `module.gnd` as its specification file.
+  - Data structures owned by a module live in the same directory as `#<name>.gnd`.
   - Algorithms owned by a module live in the same directory as `@<algorithm-name>.gnd`.
   - Child modules live in subdirectories (`<submodule-name>/module.gnd`).
 - **Semantic anchors**: Tools treat Frontmatter `id`, `module`, and standard Markdown relative links as the authoritative semantic graph.
@@ -80,9 +88,8 @@ Semantic blocks use level-2 Markdown headings (`##`):
 | Section | Required | Semantics |
 | --- | --- | --- |
 | `## Responsibility` | Yes | States what this module owns. Supports `- Non-Goal: ...` lines to explicitly forbid out-of-scope behavior and prevent unsolicited refactoring. |
-| `## Data` | No | Defines data structures, state models, or error contracts owned by this module. Each item is prefixed with `` `export` `` or `` `internal` ``. |
-| `## Invariants` | Recommended | Hard architectural rules with unique short IDs (e.g., `- [INV-CORE-01] ...`). **Automatically inherited** by all descendant `module`s and `algorithm`s. |
-| `## Grounding` | Yes | Declares how this module decomposes and grounds into `Submodules` and/or `Algorithms`. All references must use standard Markdown relative links. Each item under `Algorithms` must be prefixed with `` `export` `` (public boundary) or `` `internal` `` (module-private). |
+| `## Invariants` | Recommended | Hard architectural rules with unique short IDs (e.g., `- [INV-CORE-01] ...`). **Automatically inherited** by all descendant `module`s, `data-structure`s, and `algorithm`s. |
+| `## Grounding` | Yes | Declares how this module decomposes and grounds into `Submodules`, `DataStructures`, and/or `Algorithms`. All references must use standard Markdown relative links. Each item under `DataStructures` and `Algorithms` must be prefixed with `` `export` `` (public boundary) or `` `internal` `` (module-private). Inline `## Data` in `module.gnd` is disallowed (`ERR_DEPRECATED_DATA_SECTION`). |
 | `## TestSuites` | No | Optional module-level integration tests using the exact same syntax as `algorithm` `## TestSuites`. |
 
 ### 3.3 Example `module` (`core/module.gnd`)
@@ -102,11 +109,6 @@ limits:
 Drives the core agentic scheduling loop, streaming event dispatch, and tool orchestration.
 - Non-Goal: Must not contain domain-specific prompts, UI rendering code, or vendor-specific HTTP transport logic.
 
-## Data
-- `export` `SessionState`: Ordered message history, step counter, and extensible session metadata.
-- `export` `TurnResult`: Discriminated outcome `completed` | `canceled` | `failed(code, reason)`.
-- `internal` `PendingToolCall`: Buffered tool invocation extracted from a single model stream.
-
 ## Invariants
 - [INV-CORE-01] Module dependencies must remain strictly acyclic.
 - [INV-CORE-02] Every external write-capable tool must pass through a policy approval hook before execution (deny by default).
@@ -114,6 +116,9 @@ Drives the core agentic scheduling loop, streaming event dispatch, and tool orch
 ## Grounding
 - Submodules:
   - [context](./context/module.gnd): Token budget accounting and history compaction.
+- DataStructures:
+  - `export` [SessionState](./#session-state.gnd): Ordered message history, step counter, and extensible session metadata.
+  - `internal` [PendingToolCall](./#pending-tool-call.gnd): Buffered tool invocation extracted from a single model stream.
 - Algorithms:
   - `export` [run-turn](./@run-turn.gnd): Executes the main model-sampling and tool-feedback turn loop.
   - `internal` [dispatch-tools](./@dispatch-tools.gnd): Validates, authorizes, and executes tool call batches.
@@ -123,6 +128,35 @@ Drives the core agentic scheduling loop, streaming event dispatch, and tool orch
 ### Suite: `core-integration` -> `tests/core/core.integration`
 - `[TC-CORE-01]` Minimal closed loop: With a mock provider and one read-only tool and zero extensions, completes a 2-step turn and emits ordered events.
 ```
+
+---
+
+## 3.5 `data-structure` Specification (`kind: data-structure`, `#<name>.gnd`)
+
+A `data-structure` describes pure data shape and structural invariants without imposing target-language type-system keywords (`Union`, `Trait`, `Protocol`, `Alias` are not first-class GND syntax).
+
+### Frontmatter
+
+```yaml
+---
+kind: data-structure               # Required. Literal "data-structure".
+id: zener/core/session-state       # Required. Globally unique path-style identifier.
+module: zener/core                 # Required. Owning module ID.
+target: src/core/session-state     # Required. Logical target path (extension auto-derived from effective language).
+language: rust                     # Optional. Inherits from owning module / arch.gnd if omitted.
+limits:                            # Optional.
+  maxLines: 120
+---
+```
+
+### Standard Sections
+
+| Section | Required | Semantics |
+| --- | --- | --- |
+| `## Description` | Yes | States what this data structure models (supports optional `- Non-Goal: ...` lines). |
+| `## Fields` | Yes | Lists fields/elements as `- \`fieldName\` (\`Type\`): description` or `- \`fieldName\` ([OtherDS](./#other.gnd)): description`. Links to other `data-structure`s build `USES` edges checked against module visibility and `depends`. |
+| `## Invariants` | Recommended | Structural invariants (`[INV-xxx]`), combined with inherited ancestor module invariants. |
+| `## TestSuites` | No | Optional 1:1 test suites verifying structural invariants or serialization. |
 
 ---
 
@@ -238,19 +272,21 @@ limits:
    - `arch.gnd` cannot be nested inside another module, and all other modules must descend from it (no orphan modules).
    - `language` inherits top-down (`arch.gnd` -> descendant `module` -> `algorithm`), with local frontmatter `language` overriding for its node (and subtree if declared on a `module`).
 2. **Grounding Completeness**:
-   - Every `module` must declare at least one `Submodule` or `Algorithm` under `## Grounding` (no empty leaf modules).
+   - Every `module` must declare at least one `Submodule`, `DataStructure`, or `Algorithm` under `## Grounding` (no empty leaf modules; pure data/protocol modules grounding onto `DataStructures` alone are valid).
+   - Every `data-structure` file must start with `#` (`#<name>.gnd`) and be registered under `## Grounding -> DataStructures` in its owning `module.gnd` (no orphan data structures).
    - Every `algorithm` file must start with `@` (`@<name>.gnd`) and be registered under `## Grounding -> Algorithms` in its owning `module.gnd` (no orphan algorithms).
+   - Inline `## Data` sections inside `module.gnd` are disallowed (`ERR_DEPRECATED_DATA_SECTION`).
 3. **Top-Down Invariant Inheritance**:
-   - The effective invariant set for any `algorithm` is the union of all `Invariants` along its ancestor chain (`root module -> ... -> owning module -> algorithm`). Lower nodes cannot waive ancestor invariants.
-4. **Nested Algorithm Call Visibility Matrix**:
-   When algorithm `A` (owned by `module M`) calls algorithm `B` (owned by `module N`) in `## Steps`:
-   - `N == M` (same module): allowed to call both `export` and `internal` algorithms.
-   - `N` is a direct child module of `M`: allowed to call `export` algorithms of `N` only (`internal` is forbidden).
-   - `N` is listed in `M.depends`: allowed to call `export` algorithms of `N` only (`internal` is forbidden).
-   - All other calls: **illegal** and rejected by `vcc check`.
+   - The effective invariant set for any `data-structure` or `algorithm` is the union of all `Invariants` along its ancestor chain (`root module -> ... -> owning module -> node`). Lower nodes cannot waive ancestor invariants.
+4. **Nested Algorithm Call & Data Structure Usage Visibility Matrix**:
+   When node `A` (owned by `module M`) calls algorithm `B` or uses data structure `D` (owned by `module N`):
+   - `N == M` (same module): allowed to reference both `export` and `internal` items.
+   - `N` is a direct child module of `M`: allowed to reference `export` items of `N` only (`internal` is forbidden).
+   - `N` is listed in `M.depends`: allowed to reference `export` items of `N` only (`internal` is forbidden).
+   - All other cross-module references: **illegal** and rejected by `vcc check`.
 5. **Cross-Module Type Reference Validation**:
-   - Custom types referenced inside `## Data` or `## Signature` (`Input` / `Output`) are checked against the owning module's `## Data`, allowed `depends` / direct child modules' `export` types, and the built-in abstract GND type vocabulary.
-   - Referencing a type declared in a module outside `depends` triggers `ERR_TYPE_DEPENDENCY_VIOLATION`; referencing an `internal` type across a module boundary triggers `ERR_TYPE_VISIBILITY_VIOLATION`; referencing an undeclared type triggers `WARN_UNKNOWN_TYPE`.
+   - Custom types referenced inside `## Fields` or `## Signature` (`Input` / `Output`) are checked against all `kind: data-structure` nodes (by declared name or PascalCase slug) and the built-in abstract GND type vocabulary.
+   - Referencing a `data-structure` declared in a module outside `depends` triggers `ERR_TYPE_DEPENDENCY_VIOLATION`; referencing an `internal` `data-structure` across a module boundary triggers `ERR_TYPE_VISIBILITY_VIOLATION`; referencing an undeclared type triggers `WARN_UNKNOWN_TYPE`.
 6. **Acyclicity**:
    - The `module` dependency graph must be a Directed Acyclic Graph (DAG).
    - Algorithm call cycles are forbidden by default unless `recursive: true` is explicitly declared on a self-recursive algorithm.

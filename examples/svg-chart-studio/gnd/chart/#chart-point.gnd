@@ -1,0 +1,13 @@
+---
+kind: data-structure
+id: svg-chart-studio/chart/chart-point
+module: svg-chart-studio/chart
+target: src/chart/chart-point
+---
+
+## Description
+Input metric point consumed by the SVG chart renderer.
+
+## Fields
+- `label` (`String`): Display label rendered below each chart bar.
+- `value` (`Number`): Finite numeric value mapped to bar height and trend polyline.

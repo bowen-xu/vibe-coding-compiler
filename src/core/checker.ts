@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { hasKnownCodeExtension } from './graph.ts';
+import { hasKnownCodeExtension, slugToPascalCase } from './graph.ts';
 import type { Diagnostic, VccGraph, Visibility } from './types.ts';
 
 interface LeakageRule {
@@ -80,8 +80,13 @@ export const BUILTIN_ABSTRACT_TYPES = new Set([
   'None',
 ]);
 
+function stripFencedCode(text: string): string {
+  return text.replace(/```[\s\S]*?```/g, '');
+}
+
 function extractPascalIdentifiers(segment: string): string[] {
-  const withoutStrings = segment
+  const withoutLinks = segment.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  const withoutStrings = withoutLinks
     .replace(/'[^']*'/g, ' ')
     .replace(/"[^"]*"/g, ' ');
   const matches = withoutStrings.match(/\b[A-Z][a-z][A-Za-z0-9]*\b/g) ?? [];
@@ -105,7 +110,6 @@ export function extractReferencedTypeNames(text: string, mode: 'data' | 'signatu
     return [...refs];
   }
 
-  // Signature mode: prefer backticked spans when present; otherwise inspect raw type text
   if (backtickSpans.length > 0) {
     const refs = new Set<string>();
     for (const span of backtickSpans) {
@@ -127,10 +131,6 @@ function suggestExtensionFreeSuitePath(declaredTarget: string): string {
     .replace(/^test_(.+)\.py$/i, '$1')
     .replace(/\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|py|go|rs|java|kt|cpp|cs|rb)$/i, '');
   return dir === '.' ? stripped : `${dir}/${stripped}`;
-}
-
-function stripFencedCode(text: string): string {
-  return text.replace(/```[\s\S]*?```/g, '');
 }
 
 function checkLanguageLeakage(
@@ -247,14 +247,18 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
 
   // 1. Module grounding completeness & limits
   for (const mod of Object.values(graph.modules)) {
-    if (mod.childModuleIds.length === 0 && mod.algorithmIds.length === 0) {
+    if (
+      mod.childModuleIds.length === 0 &&
+      mod.dataStructureIds.length === 0 &&
+      mod.algorithmIds.length === 0
+    ) {
       diagnostics.push({
         code: 'ERR_EMPTY_MODULE',
         severity: 'error',
         nodeId: mod.id,
         file: mod.relPath,
-        message: `Module "${mod.id}" has neither Submodules nor grounded Algorithms.`,
-        hint: 'Decompose into Submodules or ground onto at least one Algorithm in "## Grounding".',
+        message: `Module "${mod.id}" has neither Submodules, DataStructures, nor grounded Algorithms.`,
+        hint: 'Decompose into Submodules or ground onto DataStructures and/or Algorithms in "## Grounding".',
       });
     }
 
@@ -273,6 +277,20 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     }
 
     if (
+      typeof mod.limits.maxDataStructures === 'number' &&
+      mod.dataStructureIds.length > mod.limits.maxDataStructures
+    ) {
+      diagnostics.push({
+        code: 'WARN_MODULE_BLOAT',
+        severity: 'warning',
+        nodeId: mod.id,
+        file: mod.relPath,
+        message: `Module "${mod.id}" grounds ${mod.dataStructureIds.length} data structures (limit: ${mod.limits.maxDataStructures}).`,
+        hint: 'Split cohesive groups of data structures into child modules.',
+      });
+    }
+
+    if (
       typeof mod.limits.maxAlgorithms === 'number' &&
       mod.algorithmIds.length > mod.limits.maxAlgorithms
     ) {
@@ -287,7 +305,51 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     }
   }
 
-  // 2. Algorithm filename, registration & ownership checks
+  // 2a. DataStructure filename (#), registration & ownership checks
+  for (const ds of Object.values(graph.dataStructures)) {
+    const fileName = posix.basename(ds.relPath.replace(/\\/g, '/'));
+    const owner = graph.modules[ds.moduleId];
+
+    if (!fileName.startsWith('#')) {
+      diagnostics.push({
+        code: 'ERR_DATA_STRUCTURE_FILENAME',
+        severity: 'error',
+        nodeId: ds.id,
+        file: ds.relPath,
+        line: 1,
+        message: `Data structure specification file "${fileName}" must start with "#" (expected "#${fileName}").`,
+        hint: `Rename "${ds.relPath}" to prefix its filename with "#" and update references in ${owner?.relPath ?? 'its owning module.gnd'}.`,
+      });
+    }
+
+    if (!owner) {
+      diagnostics.push({
+        code: 'ERR_UNKNOWN_MODULE',
+        severity: 'error',
+        nodeId: ds.id,
+        file: ds.relPath,
+        line: 1,
+        message: `Data structure "${ds.id}" references unknown owning module "${ds.moduleId}".`,
+        hint: 'Fix the frontmatter "module" field or create the owning module.gnd.',
+      });
+      continue;
+    }
+
+    if (ds.visibility === 'unregistered') {
+      const baseSlug = ds.id.split('/').pop() ?? 'type';
+      diagnostics.push({
+        code: 'ERR_ORPHAN_DATA_STRUCTURE',
+        severity: 'error',
+        nodeId: ds.id,
+        file: ds.relPath,
+        line: 1,
+        message: `Data structure "${ds.id}" is not registered under "## Grounding -> DataStructures" of module "${owner.id}".`,
+        hint: `Add "- \`export\` [${ds.name}](./#${baseSlug}.gnd): ..." or "- \`internal\` ..." in ${owner.relPath}.`,
+      });
+    }
+  }
+
+  // 2b. Algorithm filename (@), registration & ownership checks
   for (const alg of Object.values(graph.algorithms)) {
     const fileName = posix.basename(alg.relPath.replace(/\\/g, '/'));
     const owner = graph.modules[alg.moduleId];
@@ -363,19 +425,17 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
       nodeId: cycle[0],
       file: graph.modules[cycle[0] ?? '']?.relPath,
       message: `Circular module dependency detected: ${cycle.join(' -> ')}.`,
-      hint: 'Refactor shared contracts into a lower-level module so module dependencies form a DAG.',
+      hint: 'Refactor shared data structures into a lower-level module so module dependencies form a DAG.',
     });
   }
 
-  // 5. Algorithm CALLS visibility & dependency boundary checks
+  // 5a. Algorithm CALLS visibility & dependency boundary checks
   for (const edge of graph.edges.filter((e) => e.type === 'CALLS')) {
     const caller = graph.algorithms[edge.from];
     const callee = graph.algorithms[edge.to];
     if (!caller || !callee) continue;
 
-    if (caller.moduleId === callee.moduleId) {
-      continue; // Same module can call export or internal algorithms
-    }
+    if (caller.moduleId === callee.moduleId) continue;
 
     const callerMod = graph.modules[caller.moduleId];
     const calleeMod = graph.modules[callee.moduleId];
@@ -428,6 +488,65 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     }
   }
 
+  // 5b. DataStructure USES visibility & dependency boundary checks
+  for (const edge of graph.edges.filter((e) => e.type === 'USES')) {
+    const sourceNode = graph.algorithms[edge.from] ?? graph.dataStructures[edge.from];
+    const targetDs = graph.dataStructures[edge.to];
+    if (!sourceNode || !targetDs) continue;
+
+    if (sourceNode.moduleId === targetDs.moduleId) continue;
+
+    const srcMod = graph.modules[sourceNode.moduleId];
+    const dstMod = graph.modules[targetDs.moduleId];
+    if (!srcMod || !dstMod) continue;
+
+    const isDirectChild = srcMod.childModuleIds.includes(dstMod.id);
+    const isAllowedDep = srcMod.depends.includes(dstMod.id);
+
+    if (!isDirectChild && !isAllowedDep) {
+      diagnostics.push({
+        code: 'ERR_TYPE_DEPENDENCY_VIOLATION',
+        severity: 'error',
+        nodeId: sourceNode.id,
+        file: edge.file ?? sourceNode.relPath,
+        line: edge.line,
+        message: `Node "${sourceNode.id}" (module "${srcMod.id}") uses data structure "${targetDs.id}" (module "${dstMod.id}"), which is not in "${srcMod.id}" depends.`,
+        hint: `Move "${targetDs.id}" to a shared lower-level module or add "${dstMod.id}" to "depends" in ${srcMod.relPath}.`,
+      });
+      graph.edges.push({
+        id: `VIOLATION:USE-DEP:${sourceNode.id}->${targetDs.id}`,
+        type: 'VIOLATION',
+        from: sourceNode.id,
+        to: targetDs.id,
+        label: 'ERR_TYPE_DEPENDENCY_VIOLATION',
+        file: edge.file,
+        line: edge.line,
+      });
+      continue;
+    }
+
+    if (targetDs.visibility !== 'export') {
+      diagnostics.push({
+        code: 'ERR_TYPE_VISIBILITY_VIOLATION',
+        severity: 'error',
+        nodeId: sourceNode.id,
+        file: edge.file ?? sourceNode.relPath,
+        line: edge.line,
+        message: `Node "${sourceNode.id}" uses non-exported data structure "${targetDs.id}" (visibility: "${targetDs.visibility}") across module boundary.`,
+        hint: `Export "${targetDs.id}" under "## Grounding -> DataStructures" in ${dstMod.relPath}.`,
+      });
+      graph.edges.push({
+        id: `VIOLATION:USE-VIS:${sourceNode.id}->${targetDs.id}`,
+        type: 'VIOLATION',
+        from: sourceNode.id,
+        to: targetDs.id,
+        label: 'ERR_TYPE_VISIBILITY_VIOLATION',
+        file: edge.file,
+        line: edge.line,
+      });
+    }
+  }
+
   // 6. Algorithm call cycle check (respecting explicit recursive: true for self-recursion)
   const algIds = Object.keys(graph.algorithms).sort();
   const algAdj = new Map<string, string[]>();
@@ -437,9 +556,7 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
   for (const cycle of findCycles(algIds, algAdj)) {
     const isSelfCycle = cycle.length === 2 && cycle[0] === cycle[1];
     const firstAlg = graph.algorithms[cycle[0] ?? ''];
-    if (isSelfCycle && firstAlg?.recursive) {
-      continue;
-    }
+    if (isSelfCycle && firstAlg?.recursive) continue;
     diagnostics.push({
       code: 'ERR_ALGORITHM_CYCLE',
       severity: 'error',
@@ -474,10 +591,10 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
   }
 
   // 8. Language-agnostic pseudo-code & suite-extension leakage checks
-  for (const mod of Object.values(graph.modules)) {
-    const dataText = mod.data.map((d) => `${d.name}: ${d.description}`).join('\n');
-    if (dataText) {
-      checkLanguageLeakage(dataText, mod.id, mod.relPath, '## Data', diagnostics);
+  for (const ds of Object.values(graph.dataStructures)) {
+    const fieldsText = ds.fields.map((f) => `${f.name} (${f.typeExpr}): ${f.description}`).join('\n');
+    if (fieldsText) {
+      checkLanguageLeakage(fieldsText, ds.id, ds.relPath, '## Fields', diagnostics);
     }
   }
   for (const alg of Object.values(graph.algorithms)) {
@@ -503,13 +620,25 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     }
   }
 
-  // 9. Cross-module type reference & dependency boundary checks (## Data and ## Signature)
-  const typeOwners = new Map<string, Array<{ moduleId: string; visibility: Visibility; file: string; line: number }>>();
-  for (const mod of Object.values(graph.modules)) {
-    for (const item of mod.data) {
-      const list = typeOwners.get(item.name) ?? [];
-      list.push({ moduleId: mod.id, visibility: item.visibility, file: mod.relPath, line: item.line });
-      typeOwners.set(item.name, list);
+  // 9. Cross-module named type reference validation against kind: data-structure nodes
+  const typeOwners = new Map<
+    string,
+    Array<{ id: string; moduleId: string; visibility: Visibility | 'unregistered'; file: string }>
+  >();
+  for (const ds of Object.values(graph.dataStructures)) {
+    const names = new Set<string>([ds.name, slugToPascalCase(ds.id.split('/').pop() ?? ds.id)]);
+    for (const n of names) {
+      if (!n) continue;
+      const list = typeOwners.get(n) ?? [];
+      list.push({ id: ds.id, moduleId: ds.moduleId, visibility: ds.visibility, file: ds.relPath });
+      typeOwners.set(n, list);
+    }
+  }
+
+  const emittedTypeErrorKeys = new Set<string>();
+  for (const d of diagnostics) {
+    if (d.code === 'ERR_TYPE_DEPENDENCY_VIOLATION' || d.code === 'ERR_TYPE_VISIBILITY_VIOLATION') {
+      if (d.nodeId) emittedTypeErrorKeys.add(`${d.nodeId}|${d.code}`);
     }
   }
 
@@ -520,14 +649,14 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     line: number,
     sectionLabel: string,
     typeNames: string[],
-    excludeSelfName?: string,
+    excludeSelfNames?: Set<string>,
   ): void {
     const ownerMod = graph.modules[ownerModId];
     if (!ownerMod) return;
     const allowedRemoteMods = new Set<string>([...ownerMod.depends, ...ownerMod.childModuleIds]);
 
     for (const typeName of typeNames) {
-      if (typeName === excludeSelfName || BUILTIN_ABSTRACT_TYPES.has(typeName)) continue;
+      if (excludeSelfNames?.has(typeName) || BUILTIN_ABSTRACT_TYPES.has(typeName)) continue;
 
       const declarations = typeOwners.get(typeName);
       if (!declarations || declarations.length === 0) {
@@ -537,20 +666,19 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
           nodeId,
           file,
           line,
-          message: `Referenced type "${typeName}" in ${sectionLabel} of "${nodeId}" is not declared in any module's "## Data".`,
-          hint: `Declare "${typeName}" under "## Data" in ${ownerMod.relPath} or an allowed dependency module.`,
+          message: `Referenced type "${typeName}" in ${sectionLabel} of "${nodeId}" is not declared by any "kind: data-structure" spec.`,
+          hint: `Create a "#${typeName.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}.gnd" data-structure in ${ownerMod.relPath} or an allowed dependency module.`,
         });
         continue;
       }
 
-      // Same-module declaration (export or internal) is always valid
       if (declarations.some((d) => d.moduleId === ownerModId)) continue;
 
-      // Allowed dependency or direct child module with exported type
       const inAllowedMods = declarations.filter((d) => allowedRemoteMods.has(d.moduleId));
       if (inAllowedMods.some((d) => d.visibility === 'export')) continue;
 
       if (inAllowedMods.length > 0) {
+        if (emittedTypeErrorKeys.has(`${nodeId}|ERR_TYPE_VISIBILITY_VIOLATION`)) continue;
         const decl = inAllowedMods[0];
         diagnostics.push({
           code: 'ERR_TYPE_VISIBILITY_VIOLATION',
@@ -558,12 +686,13 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
           nodeId,
           file,
           line,
-          message: `Type "${typeName}" referenced in ${sectionLabel} of "${nodeId}" is internal to module "${decl?.moduleId}".`,
-          hint: `Export "${typeName}" in ${decl?.file ?? 'its owning module.gnd'} or use an exported contract type.`,
+          message: `Data structure "${typeName}" referenced in ${sectionLabel} of "${nodeId}" is internal to module "${decl?.moduleId}".`,
+          hint: `Export "${typeName}" under "## Grounding -> DataStructures" in module "${decl?.moduleId}".`,
         });
         continue;
       }
 
+      if (emittedTypeErrorKeys.has(`${nodeId}|ERR_TYPE_DEPENDENCY_VIOLATION`)) continue;
       const foreignModIds = [...new Set(declarations.map((d) => d.moduleId))].sort();
       diagnostics.push({
         code: 'ERR_TYPE_DEPENDENCY_VIOLATION',
@@ -571,18 +700,24 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
         nodeId,
         file,
         line,
-        message: `Type "${typeName}" referenced in ${sectionLabel} of "${nodeId}" (module "${ownerModId}") is declared in ${foreignModIds.map((m) => `"${m}"`).join(', ')}, which is not in "${ownerModId}" depends.`,
+        message: `Data structure "${typeName}" referenced in ${sectionLabel} of "${nodeId}" (module "${ownerModId}") is declared in ${foreignModIds.map((m) => `"${m}"`).join(', ')}, which is not in "${ownerModId}" depends.`,
         hint: `Move "${typeName}" to a shared lower-level module or add the owning module to "depends" in ${ownerMod.relPath}.`,
       });
     }
   }
 
-  for (const mod of Object.values(graph.modules)) {
-    for (const item of mod.data) {
-      const refs = extractReferencedTypeNames(item.description, 'data');
-      validateTypeRefs(mod.id, mod.id, mod.relPath, item.line, '## Data', refs, item.name);
+  for (const ds of Object.values(graph.dataStructures)) {
+    const selfNames = new Set([ds.name, slugToPascalCase(ds.id.split('/').pop() ?? ds.id)]);
+    for (const field of ds.fields) {
+      const typeRefs = field.typeExpr
+        ? extractReferencedTypeNames(`\`${field.typeExpr}\``, 'data')
+        : [];
+      const descRefs = extractReferencedTypeNames(field.description, 'data');
+      const allRefs = [...new Set([...typeRefs, ...descRefs])];
+      validateTypeRefs(ds.moduleId, ds.id, ds.relPath, field.line, '## Fields', allRefs, selfNames);
     }
   }
+
   for (const alg of Object.values(graph.algorithms)) {
     const sigText = [alg.signature.input, alg.signature.output].filter(Boolean).join('\n');
     if (sigText) {
@@ -593,6 +728,7 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
 
   // 10. Recompute node health from diagnostics
   for (const mod of Object.values(graph.modules)) mod.health = 'healthy';
+  for (const ds of Object.values(graph.dataStructures)) ds.health = 'healthy';
   for (const alg of Object.values(graph.algorithms)) alg.health = 'healthy';
 
   for (const diag of diagnostics) {
@@ -601,6 +737,11 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     if (mod) {
       if (diag.severity === 'error') mod.health = 'error';
       else if (mod.health === 'healthy') mod.health = 'warning';
+    }
+    const ds = graph.dataStructures[diag.nodeId];
+    if (ds) {
+      if (diag.severity === 'error') ds.health = 'error';
+      else if (ds.health === 'healthy') ds.health = 'warning';
     }
     const alg = graph.algorithms[diag.nodeId];
     if (alg) {

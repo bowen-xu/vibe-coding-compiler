@@ -1,6 +1,6 @@
 {
   "name": "vibe-coding-compiler",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Vibe Coding Compiler (VCC) — compiler, Peggy PEG grammar, internal graph IR, and WebUI for Grounded Natural Description Language (.gnd.md).",
   "type": "module",
   "license": "MIT",

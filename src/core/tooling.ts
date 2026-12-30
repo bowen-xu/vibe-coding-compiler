@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { checkVccGraph, extractReferencedTypeNames } from './checker.ts';
-import { buildVccGraph } from './graph.ts';
+import { buildVccGraph, slugToPascalCase } from './graph.ts';
 import {
   discoverSpecFiles,
   loadWorkspaceSpecs,
@@ -51,6 +51,18 @@ export function findSymbolReferences(
             edge.type === 'CONTAINS'
               ? `Contained as submodule of "${edge.from}"`
               : `Listed in "depends" of "${edge.from}"`,
+        });
+      }
+    }
+    for (const dsId of mod.dataStructureIds) {
+      const ds = graph.dataStructures[dsId];
+      if (ds) {
+        references.push({
+          kind: 'GROUNDS',
+          fromId: ds.id,
+          file: ds.relPath,
+          line: 1,
+          detail: `Data structure owned by module "${mod.id}"`,
         });
       }
     }
@@ -129,44 +141,77 @@ export function findSymbolReferences(
     }
   }
 
-  // Type definitions & references in ## Data and ## Signature
-  for (const m of Object.values(graph.modules)) {
-    for (const item of m.data) {
-      if (item.name === symbol) {
-        definitions.push({
-          kind: 'type',
-          id: item.name,
-          ownerId: m.id,
-          visibility: item.visibility,
-          file: m.relPath,
-          line: item.line,
-          summary: item.description,
+  // Data structures (match by full ID, grounding name, or PascalCase slug)
+  const matchedDsNodes = Object.values(graph.dataStructures).filter(
+    (ds) =>
+      ds.id === symbol ||
+      ds.name === symbol ||
+      slugToPascalCase(ds.id.split('/').pop() ?? ds.id) === symbol,
+  );
+  const matchedDsIds = new Set(matchedDsNodes.map((d) => d.id));
+  const matchedTypeNames = new Set<string>([symbol]);
+
+  for (const ds of matchedDsNodes) {
+    matchedTypeNames.add(ds.name);
+    matchedTypeNames.add(slugToPascalCase(ds.id.split('/').pop() ?? ds.id));
+    definitions.push({
+      kind: 'data-structure',
+      id: ds.id,
+      ownerId: ds.moduleId,
+      visibility: ds.visibility,
+      file: ds.relPath,
+      line: 1,
+      summary: `${ds.name} (${ds.fields.length} fields) — ${ds.description.split('\n')[0] ?? ''}`,
+    });
+
+    for (const edge of graph.edges) {
+      if (edge.to === ds.id && (edge.type === 'GROUNDS' || edge.type === 'USES')) {
+        references.push({
+          kind: edge.type,
+          fromId: edge.from,
+          file: edge.file ?? '',
+          line: edge.line,
+          detail:
+            edge.type === 'GROUNDS'
+              ? `Grounded in "${edge.from}" (${edge.visibility ?? 'unknown'})`
+              : `Used by "${edge.from}"`,
         });
-      } else {
-        const refs = extractReferencedTypeNames(item.description, 'data');
-        if (refs.includes(symbol)) {
-          references.push({
-            kind: 'TYPE_REF',
-            fromId: m.id,
-            file: m.relPath,
-            line: item.line,
-            detail: `Referenced in ## Data "${item.name}" of "${m.id}"`,
-          });
-        }
+      }
+    }
+  }
+
+  for (const ds of Object.values(graph.dataStructures)) {
+    if (matchedDsIds.has(ds.id)) continue;
+    for (const f of ds.fields) {
+      const refs = new Set([
+        ...(f.typeExpr ? extractReferencedTypeNames(`\`${f.typeExpr}\``, 'data') : []),
+        ...extractReferencedTypeNames(f.description, 'data'),
+      ]);
+      if ([...matchedTypeNames].some((n) => refs.has(n))) {
+        references.push({
+          kind: 'TYPE_REF',
+          fromId: ds.id,
+          file: ds.relPath,
+          line: f.line,
+          detail: `Referenced in ## Fields "${f.name}" of "${ds.id}"`,
+        });
       }
     }
   }
 
   for (const a of Object.values(graph.algorithms)) {
     const sigText = [a.signature.input, a.signature.output].filter(Boolean).join('\n');
-    if (sigText && extractReferencedTypeNames(sigText, 'signature').includes(symbol)) {
-      references.push({
-        kind: 'TYPE_REF',
-        fromId: a.id,
-        file: a.relPath,
-        line: 1,
-        detail: `Referenced in ## Signature of "${a.id}"`,
-      });
+    if (sigText) {
+      const refs = extractReferencedTypeNames(sigText, 'signature');
+      if ([...matchedTypeNames].some((n) => refs.includes(n))) {
+        references.push({
+          kind: 'TYPE_REF',
+          fromId: a.id,
+          file: a.relPath,
+          line: 1,
+          detail: `Referenced in ## Signature of "${a.id}"`,
+        });
+      }
     }
   }
 
@@ -244,9 +289,11 @@ export function renameWorkspaceNode(
   checkVccGraph(graph);
 
   const existingAlg = graph.algorithms[oldId];
+  const existingDs = graph.dataStructures[oldId];
   const existingMod = graph.modules[oldId];
+  const nodeKind = existingAlg ? 'algorithm' : existingDs ? 'data-structure' : 'module';
 
-  if (!existingAlg && !existingMod) {
+  if (!existingAlg && !existingDs && !existingMod) {
     return {
       ok: false,
       dryRun,
@@ -264,11 +311,11 @@ export function renameWorkspaceNode(
     };
   }
 
-  if (!newId.trim() || graph.modules[newId] || graph.algorithms[newId]) {
+  if (!newId.trim() || graph.modules[newId] || graph.dataStructures[newId] || graph.algorithms[newId]) {
     return {
       ok: false,
       dryRun,
-      nodeKind: existingAlg ? 'algorithm' : 'module',
+      nodeKind,
       oldId,
       newId,
       actions: [],
@@ -321,6 +368,42 @@ export function renameWorkspaceNode(
         description: `Rename algorithm spec file to @${newSlug}.gnd`,
       });
     }
+  } else if (existingDs) {
+    const oldSlug = oldId.split('/').pop() ?? oldId;
+    const newSlug = newId.split('/').pop() ?? newId;
+    idMap.set(oldId, newId);
+
+    const newFilePath = join(dirname(existingDs.filePath), `#${newSlug}.gnd`);
+    if (newFilePath !== existingDs.filePath) {
+      if (existsSync(newFilePath)) {
+        return {
+          ok: false,
+          dryRun,
+          nodeKind: 'data-structure',
+          oldId,
+          newId,
+          actions: [],
+          diagnostics: [
+            {
+              code: 'ERR_TARGET_FILE_EXISTS',
+              severity: 'error',
+              message: `Cannot rename to "${toPosixPath(relative(absRoot, newFilePath))}": file already exists.`,
+            },
+          ],
+        };
+      }
+      pathMap.set(existingDs.filePath, newFilePath);
+      labelRenames.set(existingDs.filePath, {
+        oldSlug: existingDs.name,
+        newSlug: slugToPascalCase(newSlug),
+      });
+      actions.push({
+        kind: 'rename_file',
+        from: toPosixPath(relative(absRoot, existingDs.filePath)),
+        to: toPosixPath(relative(absRoot, newFilePath)),
+        description: `Rename data-structure spec file to #${newSlug}.gnd`,
+      });
+    }
   } else if (existingMod) {
     const oldSlug = oldId.split('/').pop() ?? oldId;
     const newSlug = newId.split('/').pop() ?? newId;
@@ -329,6 +412,11 @@ export function renameWorkspaceNode(
     for (const m of Object.values(graph.modules)) {
       if (m.id.startsWith(`${oldId}/`)) {
         idMap.set(m.id, `${newId}${m.id.slice(oldId.length)}`);
+      }
+    }
+    for (const d of Object.values(graph.dataStructures)) {
+      if (d.id.startsWith(`${oldId}/`)) {
+        idMap.set(d.id, `${newId}${d.id.slice(oldId.length)}`);
       }
     }
     for (const a of Object.values(graph.algorithms)) {
@@ -420,7 +508,7 @@ export function renameWorkspaceNode(
     return {
       ok: true,
       dryRun: true,
-      nodeKind: existingAlg ? 'algorithm' : 'module',
+      nodeKind,
       oldId,
       newId,
       actions,
@@ -434,7 +522,7 @@ export function renameWorkspaceNode(
   return {
     ok: reDiags.every((d) => d.severity !== 'error'),
     dryRun: false,
-    nodeKind: existingAlg ? 'algorithm' : 'module',
+    nodeKind,
     oldId,
     newId,
     actions,

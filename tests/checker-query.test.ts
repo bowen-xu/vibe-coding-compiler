@@ -48,9 +48,9 @@ test('markdown-slide-deck example passes spec checks and supports all 6 graph qu
     ],
   );
 
-  // 3. Slice + Write Fence
+    // 3. Slice + Write Fence
   const slice = sliceAlgorithmContext(result.graph, 'markdown-slide-deck/renderer/build-deck-html');
-  assert.ok(slice);
+  assert.ok(slice && slice.algorithm);
   assert.equal(slice.algorithm.language, 'typescript');
   assert.equal(slice.callees.length, 2);
   assert.equal(slice.inheritedInvariants.length, 2);
@@ -62,6 +62,12 @@ test('markdown-slide-deck example passes spec checks and supports all 6 graph qu
     getWriteFence(result.graph, 'markdown-slide-deck/renderer/build-deck-html'),
     ['src/renderer/build-deck-html.ts', 'tests/build-deck-html.test.ts'],
   );
+
+  // Also slice a kind: data-structure node directly
+  const dsSlice = sliceAlgorithmContext(result.graph, 'markdown-slide-deck/parser/slide');
+  assert.ok(dsSlice && dsSlice.kind === 'data-structure' && dsSlice.dataStructure);
+  assert.equal(dsSlice.dataStructure.fields.length, 4);
+  assert.deepStrictEqual(dsSlice.writeFence, ['src/parser/slide.ts']);
 
   // 4. Blast Radius Impact
   const impact = computeImpact(result.graph, 'markdown-slide-deck/parser/parse-slides');
@@ -353,7 +359,7 @@ language: rust
 
     // Slice carries effective language
     const rsSlice = sliceAlgorithmContext(validRes.graph, 'proj/py-sub/fast-kernel');
-    assert.equal(rsSlice?.algorithm.language, 'rust');
+    assert.equal(rsSlice?.algorithm?.language, 'rust');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -408,11 +414,26 @@ language: python
 ---
 ## Responsibility
 Python stats.
-## Data
-- \`export\` \`BadType\`: \`dict[str, float]\` and \`boolean[][]\`.
 ## Grounding
+- DataStructures:
+  - \`export\` [BadType](./#bad-type.gnd): Leaks Python types.
 - Algorithms:
   - \`export\` [leaky-fn](./@leaky-fn.gnd): Leaks target APIs.
+`,
+    );
+    writeFileSync(
+      join(dir, 'py', '#bad-type.gnd'),
+      `---
+kind: data-structure
+id: demo/py/bad-type
+module: demo/py
+target: src/py/bad-type
+---
+## Description
+Leaky data structure.
+## Fields
+- \`mapping\` (\`dict[str, float]\`): Leaks Python dict.
+- \`grid\` (\`boolean[][]\`): Leaks primitive array syntax.
 `,
     );
     writeFileSync(
@@ -522,7 +543,7 @@ target: src/good-name
   }
 });
 
-test('detects undeclared, internal, and inverted cross-module type references in ## Data and ## Signature', () => {
+test('enforces "#" filename prefix for data-structure, supports pure data modules, and checks cross-module type references', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vcc-type-refs-'));
   try {
     mkdirSync(join(dir, 'proto'), { recursive: true });
@@ -540,12 +561,13 @@ language: typescript
 Root.
 ## Grounding
 - Submodules:
-  - [proto](./proto/module.gnd): Leaf protocol module.
+  - [proto](./proto/module.gnd): Pure data-structure protocol module (no algorithms required).
   - [providers](./providers/module.gnd): Provider implementations.
 `,
     );
 
-    // proto has NO depends, yet references HttpSpec declared downstream in providers!
+    // proto has ONLY DataStructures (zero algorithms!) and NO depends,
+    // yet HttpFetchPort references HttpSpec declared downstream in providers -> ERR_TYPE_DEPENDENCY_VIOLATION
     writeFileSync(
       join(dir, 'proto', 'module.gnd'),
       `---
@@ -555,31 +577,41 @@ target: src/proto/
 ---
 ## Responsibility
 Zero-dependency protocol layer.
-## Data
-- \`export\` \`HttpFetchPort\`: Sends \`HttpSpec\` and returns \`UnknownPayload\`.
-- \`internal\` \`SecretToken\`: Internal-only token structure.
 ## Grounding
-- Algorithms:
-  - \`export\` [check](./@check.gnd): Validates request.
+- DataStructures:
+  - \`export\` [HttpFetchPort](./#http-fetch-port.gnd): Outbound HTTP contract.
+  - \`internal\` [SecretToken](./secret-token.gnd): Missing # prefix + internal-only token structure.
 `,
     );
 
     writeFileSync(
-      join(dir, 'proto', '@check.gnd'),
+      join(dir, 'proto', '#http-fetch-port.gnd'),
       `---
-kind: algorithm
-id: app/proto/check
+kind: data-structure
+id: app/proto/http-fetch-port
 module: app/proto
-target: src/proto/check
+target: src/proto/http-fetch-port
 ---
-## Signature
-- Input: \`port: HttpFetchPort\`, \`signal: CancelSignal\`
-- Output: \`Bool\`
-## Steps
-1. Return true.
-## TestSuites
-### Suite: \`basic\` -> \`tests/check\`
-- \`[TC-P1]\` Checks: port -> true
+## Description
+HTTP port request contract.
+## Fields
+- \`spec\` ([HttpSpec](../providers/#http-spec.gnd)): Inverted dependency on downstream providers.
+- \`payload\` (\`UnknownPayload\`): Undeclared type reference.
+`,
+    );
+
+    writeFileSync(
+      join(dir, 'proto', 'secret-token.gnd'),
+      `---
+kind: data-structure
+id: app/proto/secret-token
+module: app/proto
+target: src/proto/secret-token
+---
+## Description
+Internal secret token.
+## Fields
+- \`raw\` (\`String\`): Secret string value.
 `,
     );
 
@@ -594,11 +626,26 @@ depends:
 ---
 ## Responsibility
 Providers depending on proto.
-## Data
-- \`export\` \`HttpSpec\`: Outbound HTTP spec.
 ## Grounding
+- DataStructures:
+  - \`export\` [HttpSpec](./#http-spec.gnd): Outbound HTTP request spec.
 - Algorithms:
   - \`export\` [fetch](./@fetch.gnd): Runs HTTP fetch.
+`,
+    );
+
+    writeFileSync(
+      join(dir, 'providers', '#http-spec.gnd'),
+      `---
+kind: data-structure
+id: app/providers/http-spec
+module: app/providers
+target: src/providers/http-spec
+---
+## Description
+HTTP request parameters.
+## Fields
+- \`url\` (\`String\`): Target request URL.
 `,
     );
 
@@ -625,6 +672,9 @@ target: src/providers/fetch
     const res = compileWorkspace(dir);
     assert.equal(res.ok, false);
     const codes = new Set(res.diagnostics.map((d) => d.code));
+    // Pure data-structure module proto must NOT trigger ERR_EMPTY_MODULE
+    assert.equal(codes.has('ERR_EMPTY_MODULE'), false);
+    assert.ok(codes.has('ERR_DATA_STRUCTURE_FILENAME'), `expected ERR_DATA_STRUCTURE_FILENAME in ${[...codes]}`);
     assert.ok(codes.has('ERR_TYPE_DEPENDENCY_VIOLATION'), `expected ERR_TYPE_DEPENDENCY_VIOLATION in ${[...codes]}`);
     assert.ok(codes.has('ERR_TYPE_VISIBILITY_VIOLATION'), `expected ERR_TYPE_VISIBILITY_VIOLATION in ${[...codes]}`);
     assert.ok(codes.has('WARN_UNKNOWN_TYPE'), `expected WARN_UNKNOWN_TYPE in ${[...codes]}`);

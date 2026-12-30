@@ -52,12 +52,29 @@ target: src/contracts/
 ## Responsibility
 Zero-dependency shared contracts.
 
-## Data
-- \`export\` \`TaskInput\`: Input parameters for a scheduled task.
-
 ## Grounding
+- DataStructures:
+  - \`export\` [TaskInput](./#task-input.gnd): Input parameters for a scheduled task.
 - Algorithms:
   - \`export\` [validate](./@validate.gnd): Validates task input.
+`,
+  );
+
+  writeFileSync(
+    join(dir, 'gnd', 'contracts', '#task-input.gnd'),
+    `---
+kind: data-structure
+id: zener/contracts/task-input
+module: zener/contracts
+target: src/contracts/task-input
+---
+
+## Description
+Input parameters submitted to schedule an agent task.
+
+## Fields
+- \`maxSteps\` (\`Int\`): Maximum loop steps allowed.
+- \`prompt\` (\`String\`): Initial user instruction.
 `,
   );
 
@@ -129,7 +146,7 @@ target: src/core/run
   return dir;
 }
 
-test('vcc refs finds definitions and references for modules, algorithms, invariants, and ## Data types', () => {
+test('vcc refs finds definitions and references for modules, data-structures, algorithms, and invariants', () => {
   const dir = createTempProject();
   try {
     const compiled = compileWorkspace(dir);
@@ -137,8 +154,8 @@ test('vcc refs finds definitions and references for modules, algorithms, invaria
 
     const typeRefs = findSymbolReferences(compiled.graph, 'TaskInput');
     assert.equal(typeRefs.definitions.length, 1);
-    assert.equal(typeRefs.definitions[0]?.kind, 'type');
-    assert.equal(typeRefs.references.length, 2);
+    assert.equal(typeRefs.definitions[0]?.kind, 'data-structure');
+    assert.ok(typeRefs.references.some((r) => r.kind === 'TYPE_REF' && r.fromId === 'zener/core/run'));
 
     const algRefs = findSymbolReferences(compiled.graph, 'zener/contracts/validate');
     assert.equal(algRefs.definitions.length, 1);
@@ -152,7 +169,7 @@ test('vcc refs finds definitions and references for modules, algorithms, invaria
   }
 });
 
-test('vcc rename atomically renames algorithms and modules, updating files, IDs, depends, and links', () => {
+test('vcc rename atomically renames data-structures, algorithms, and modules, updating files, IDs, depends, and links', () => {
   const dir = createTempProject();
   try {
     // 1. Dry-run algorithm rename leaves disk untouched
@@ -163,16 +180,23 @@ test('vcc rename atomically renames algorithms and modules, updating files, IDs,
     assert.equal(existsSync(join(dir, 'gnd', 'contracts', '@validate.gnd')), true);
     assert.equal(existsSync(join(dir, 'gnd', 'contracts', '@check-input.gnd')), false);
 
-    // 2. Real algorithm rename updates filename, owning module.gnd, and caller @run.gnd
+    // 2. Real data-structure rename updates #filename and owning module.gnd link
+    const realDs = renameWorkspaceNode(dir, 'zener/contracts/task-input', 'zener/contracts/job-input');
+    assert.equal(realDs.ok, true, JSON.stringify(realDs.diagnostics, null, 2));
+    assert.equal(existsSync(join(dir, 'gnd', 'contracts', '#job-input.gnd')), true);
+    assert.ok(readFileSync(join(dir, 'gnd', 'contracts', 'module.gnd'), 'utf8').includes('./#job-input.gnd'));
+
+    // 3. Real algorithm rename updates filename, owning module.gnd, and caller @run.gnd
     const realAlg = renameWorkspaceNode(dir, 'zener/contracts/validate', 'zener/contracts/check-input');
     assert.equal(realAlg.ok, true, JSON.stringify(realAlg.diagnostics, null, 2));
     assert.equal(existsSync(join(dir, 'gnd', 'contracts', '@check-input.gnd')), true);
     assert.ok(readFileSync(join(dir, 'gnd', 'core', '@run.gnd'), 'utf8').includes('../contracts/@check-input.gnd'));
 
-    // 3. Module rename cascades directory move, descendant IDs, depends, and links
+    // 4. Module rename cascades directory move, descendant IDs, depends, and links
     const realMod = renameWorkspaceNode(dir, 'zener/contracts', 'zener/protocols');
     assert.equal(realMod.ok, true, JSON.stringify(realMod.diagnostics, null, 2));
     assert.equal(existsSync(join(dir, 'gnd', 'protocols', 'module.gnd')), true);
+    assert.equal(existsSync(join(dir, 'gnd', 'protocols', '#job-input.gnd')), true);
     assert.equal(existsSync(join(dir, 'gnd', 'protocols', '@check-input.gnd')), true);
     assert.ok(readFileSync(join(dir, 'gnd', 'core', 'module.gnd'), 'utf8').includes('zener/protocols'));
     assert.ok(readFileSync(join(dir, 'gnd', 'core', '@run.gnd'), 'utf8').includes('../protocols/@check-input.gnd'));
@@ -189,11 +213,18 @@ test('vcc diff detects renames, breaking signature changes, and dropped invarian
     const baseJsonPath = join(dir, 'base-graph.json');
     writeFileSync(baseJsonPath, JSON.stringify(baseCompiled.graph, null, 2));
 
-    // Mutate: drop INV-ROOT-01 and change exported signature of zener/core/run
+    // Mutate: drop INV-ROOT-01, remove a field on exported TaskInput, and change exported signature of zener/core/run
     writeFileSync(
       join(dir, 'gnd', 'arch.gnd'),
       readFileSync(join(dir, 'gnd', 'arch.gnd'), 'utf8').replace(
         '- [INV-ROOT-01] Dependencies remain acyclic.\n',
+        '',
+      ),
+    );
+    writeFileSync(
+      join(dir, 'gnd', 'contracts', '#task-input.gnd'),
+      readFileSync(join(dir, 'gnd', 'contracts', '#task-input.gnd'), 'utf8').replace(
+        '- `prompt` (`String`): Initial user instruction.\n',
         '',
       ),
     );
@@ -211,6 +242,9 @@ test('vcc diff detects renames, breaking signature changes, and dropped invarian
     assert.equal(report.hasBreakingChanges, true);
     assert.equal(report.invariants.removed.length, 1);
     assert.equal(report.invariants.removed[0]?.id, 'INV-ROOT-01');
+    assert.equal(report.dataStructures.modified.length, 1);
+    assert.equal(report.dataStructures.modified[0]?.breaking, true);
+    assert.deepStrictEqual(report.dataStructures.modified[0]?.fieldsRemoved, ['prompt']);
     assert.equal(report.algorithms.modified.length, 1);
     assert.equal(report.algorithms.modified[0]?.breaking, true);
 

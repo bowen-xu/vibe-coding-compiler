@@ -1,6 +1,6 @@
 ---
 name: vcc
-version: 0.2.0
+version: 0.2.1
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
@@ -10,7 +10,7 @@ description: >-
   Language .gnd specifications). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC (`v0.2.0`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
+# VCC (`v0.2.1`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
 
 Use this skill to design, evolve, validate, navigate, refactor, diff, and visualize projects specified in **GND (Grounded Natural Description Language, `.gnd`)** using the bundled zero-dependency **VCC** compiler.
 
@@ -22,15 +22,16 @@ Before authoring or editing any `.gnd` file for the first time in a conversation
    - When `/vcc` is invoked, operate strictly on `.gnd` specifications, static validation (`vcc check`), graph queries (`overview`, `search`, `slice`, `impact`, `plan`, `fence`), language tooling (`diff`, `refs`, `rename`, `fmt`), and WebUI visualization (`vcc serve`).
    - **Do NOT compile, generate, or modify target source code or test files unless the user explicitly invokes `vcc build` (or `/vcc-build`).**
 2. **GND Files Are First-Class Source Code (Never Disposable Design Docs)**:
-   - Treat `.gnd` files (`arch.gnd`, `module.gnd`, `@<algorithm>.gnd`) with the same discipline as production source code—never rewrite an existing spec tree from scratch when requirements expand.
-   - When `arch.gnd` already exists, always run `vcc overview --root <project-dir>` first, evolve specs incrementally, never silently overwrite, rename, or delete existing modules, algorithms, or `[INV-*]` invariants, and review structural changes with `vcc diff --root <project-dir>`.
-3. **Mandatory `@` Prefix for All Algorithm Files**:
-   - Every `kind: algorithm` specification file **must** have a filename starting with `@` (i.e., `@<algorithm-name>.gnd`, e.g., `@run-turn.gnd`), and all `## Grounding -> Algorithms` and `## Steps` relative links must reference `./@<algorithm-name>.gnd`. Violating this triggers `ERR_ALGORITHM_FILENAME`.
+   - Treat `.gnd` files (`arch.gnd`, `module.gnd`, `#<name>.gnd`, `@<algorithm>.gnd`) with the same discipline as production source code—never rewrite an existing spec tree from scratch when requirements expand.
+   - When `arch.gnd` already exists, always run `vcc overview --root <project-dir>` first, evolve specs incrementally, never silently overwrite, rename, or delete existing modules, data structures, algorithms, or `[INV-*]` invariants, and review structural changes with `vcc diff --root <project-dir>`.
+3. **Mandatory Filename Prefixes (`#` for Data Structures, `@` for Algorithms)**:
+   - Every `kind: data-structure` specification file **must** start with `#` (`#<name>.gnd`, e.g., `#session-state.gnd`) and be registered under `## Grounding -> DataStructures:` in its owning `module.gnd` (`ERR_DATA_STRUCTURE_FILENAME`). Inline `## Data` in `module.gnd` is disallowed (`ERR_DEPRECATED_DATA_SECTION`). Keep `data-structure` specs focused purely on data shape and invariants—do not force `Union`, `Trait`, `Protocol`, or `Alias` as first-class syntax.
+   - Every `kind: algorithm` specification file **must** start with `@` (`@<algorithm-name>.gnd`, e.g., `@run-turn.gnd`) and be registered under `## Grounding -> Algorithms:` (`ERR_ALGORITHM_FILENAME`).
 4. **Keep GND Strictly Language-Agnostic & Type-Safe**:
-   - Author `## Data`, `## Signature`, and `## Steps` using abstract types (`Bool`, `Int`, `Float`, `Number`, `String`, `Bytes`, `Void`, `List<T>`, `Map<K, V>`, `Set<T>`, `Optional<T>`, `Record { ... }`, `Union(...)`, `Result<T, E>`, `Stream<T>`, `Async<T>`, `CancelSignal`) and structured pseudo-code.
+   - Author `## Fields`, `## Signature`, and `## Steps` using abstract types (`Bool`, `Int`, `Float`, `Number`, `String`, `Bytes`, `Void`, `List<T>`, `Map<K, V>`, `Set<T>`, `Optional<T>`, `Result<T, E>`, `Stream<T>`, `Async<T>`, `CancelSignal`) and structured pseudo-code.
    - Never leak target-language syntax or runtime idioms (`Promise<T>`, `await`, `throw`, `try/catch`, `AbortSignal`, `Date.now()`, `new Map()`, `Number.is*`, `Array.*`, `list[...]`, `dict[...]`, `boolean[]`, `===`, `std::`, etc.).
    - Use extension-free logical `target` paths (e.g., `target: src/core/run-turn`) and extension-free logical `TestSuite` paths (e.g., `### Suite: \`core-flow\` -> \`tests/core/run-turn.flow\``); hardcoding `.test.ts` / `.py` / `.go` / `.rs` in suite targets triggers `WARN_LANGUAGE_LEAKAGE`.
-   - Declare all custom types referenced in `## Data` or `## Signature` within the owning module or an allowed `depends` module (`ERR_TYPE_DEPENDENCY_VIOLATION` / `ERR_TYPE_VISIBILITY_VIOLATION` / `WARN_UNKNOWN_TYPE`).
+   - Declare all custom data structures referenced in `## Fields` or `## Signature` as `kind: data-structure` (`#<name>.gnd`) within the owning module or an allowed `depends` module (`ERR_TYPE_DEPENDENCY_VIOLATION` / `ERR_TYPE_VISIBILITY_VIOLATION` / `WARN_UNKNOWN_TYPE`).
 
 ## Running the Bundled VCC CLI
 
@@ -63,7 +64,7 @@ Follow these phases in strict order. Never bypass `overview`, `impact`, `check`,
    node <skill-dir>/scripts/vcc.mjs rename <old-id> <new-id> --root <project-dir> --dry-run
    node <skill-dir>/scripts/vcc.mjs rename <old-id> <new-id> --root <project-dir>
    ```
-4. For a brand-new GND project (no `arch.gnd` yet), start top-down by creating the single required root architecture file `arch.gnd` (`kind: module`, declaring default `language`), then decompose into child `module.gnd` files, and finally ground onto concrete `@<algorithm-name>.gnd` files with explicit `## TestSuites` and 1:1 `[TC-xxx]` test cases.
+4. For a brand-new GND project (no `arch.gnd` yet), start top-down by creating the single required root architecture file `arch.gnd` (`kind: module`, declaring default `language`), then decompose into child `module.gnd` files, define shared `kind: data-structure` (`#<name>.gnd`) files, and ground onto concrete `kind: algorithm` (`@<algorithm-name>.gnd`) files with explicit `## TestSuites` and 1:1 `[TC-xxx]` test cases.
 
 ### Phase 2 — Format, Validate & Review Architectural Diff
 
@@ -121,7 +122,7 @@ All subcommands accept `--root <dir>` uniformly:
 
 ## Version & Updating
 
-- **Bundled version**: `v0.2.0` (`gnd-spec v0.1`, Git tag `v0.2.0`)
+- **Bundled version**: `v0.2.1` (`gnd-spec v0.1`, Git tag `v0.2.1`)
 - **Check installed version**:
   ```bash
   node <this-skill-dir>/scripts/vcc.mjs version --json

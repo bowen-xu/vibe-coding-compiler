@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.2.1] - 2026-12-31
+
+### Added
+- **First-Class `kind: data-structure` Specifications (`#<name>.gnd`)**: Introduced a pure, language-agnostic `data-structure` node kind (`## Description`, `## Fields`, `## Invariants`, optional `## TestSuites`) without locking GND grammar to target-language type-system constructs (`Union`, `Trait`, `Protocol`, `Alias`).
+- **`#` Filename Prefix & Grounding Rules**: Enforced `#<name>.gnd` via `ERR_DATA_STRUCTURE_FILENAME`, `## Grounding -> DataStructures:` registration via `ERR_ORPHAN_DATA_STRUCTURE`, and allowed pure data-structure modules (zero algorithms) to validate cleanly without `ERR_EMPTY_MODULE`.
+- **Graph, Query, Audit, Tooling & WebUI Support for `data-structure`**: Added `dataStructures` and `USES` edges to `VccGraph`, field-level breaking diffs in `vcc diff`, atomic `#<old>.gnd -> #<new>.gnd` renaming in `vcc rename`, `vcc refs`/`slice`/`fence`/`impact`/`plan`/`audit` coverage, and `#DataStructure` cards + `USES` edges in WebUI.
+
+### Changed
+- **Removed Inline `## Data` in `module.gnd`**: Inline `## Data` sections now emit `ERR_DEPRECATED_DATA_SECTION` directing authors to standalone `kind: data-structure` (`#<name>.gnd`) files.
+- Fixed `resolveSpecLink` in `src/core/workspace.ts` to preserve `#`-prefixed filenames when stripping post-`.gnd` `#fragment` anchors.
+- Migrated all three bundled examples (`game-of-life`, `markdown-slide-deck`, `svg-chart-studio`), docs, tests, and skills to `kind: data-structure` and `v0.2.1`.
+
+---
+
 ## [0.2.0] - 2026-12-31
 
 ### Breaking Changes
