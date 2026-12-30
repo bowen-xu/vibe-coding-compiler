@@ -322,14 +322,23 @@ export function renderWebUiHtml(): string {
       return text.includes(q);
     }
 
+    function moduleMatchesSubtree(modId) {
+      const graph = state.data.graph;
+      const mod = graph.modules[modId];
+      if (!mod) return false;
+      if (matchesSearch(mod)) return true;
+      if ((mod.dataStructureIds || []).some((id) => matchesSearch((graph.dataStructures || {})[id]))) return true;
+      if (mod.algorithmIds.some((id) => matchesSearch(graph.algorithms[id]))) return true;
+      return mod.childModuleIds.some((cid) => moduleMatchesSubtree(cid));
+    }
+
     function renderModule(modId, depth) {
       const graph = state.data.graph;
       const mod = graph.modules[modId];
       if (!mod) return '';
       const isCollapsed = state.collapsed.has(modId);
       const isSelected = state.selectedId === modId;
-      const dimmed = state.searchQuery && !matchesSearch(mod) &&
-        !mod.algorithmIds.some((id) => matchesSearch(graph.algorithms[id]));
+      const dimmed = state.searchQuery && !moduleMatchesSubtree(modId);
       const impacted = state.impactSet.has(modId);
 
       const classes = [
@@ -665,15 +674,29 @@ export function renderWebUiHtml(): string {
       } else {
         parts.push(\`
           <div>
-            <div class="section-label">Signature & Visibility</div>
+            <div class="section-label">Description & Signature</div>
             <div class="card">
               <div><span class="vis-tag \${node.visibility}">\${esc(node.visibility)}</span> · Module: <span class="code-badge">\${esc(node.moduleId)}</span></div>
+              \${node.description ? \`<div style="margin-top:6px;">\${esc(node.description)}</div>\` : ''}
               <div style="margin-top:6px;"><strong>Input:</strong> \${esc(node.signature.input || '-')}</div>
               <div><strong>Output:</strong> \${esc(node.signature.output || '-')}</div>
               <div><strong>Effects:</strong> \${esc(node.signature.effects || '-')}</div>
             </div>
           </div>
         \`);
+        if (node.examples && node.examples.length) {
+          parts.push(\`
+            <div>
+              <div class="section-label">Examples</div>
+              \${node.examples.map((ex) => \`
+                <div class="card" style="margin-bottom:6px;">
+                  <div><strong>Input:</strong> \${esc(ex.input || '-')}</div>
+                  <div style="margin-top:4px;"><strong>Output:</strong> \${esc(ex.output || '-')}</div>
+                </div>
+              \`).join('')}
+            </div>
+          \`);
+        }
         if (node.calleeIds.length) {
           parts.push(\`
             <div>

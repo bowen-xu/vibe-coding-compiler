@@ -5,10 +5,17 @@ module: markdown-slide-deck/renderer
 target: src/renderer/build-deck-html
 ---
 
+## Description
+Composes parsed presentation slides and theme CSS into a single offline-ready interactive HTML slide deck with HTML escaping and keyboard navigation.
+
 ## Signature
 - Input: `markdown: String`, `theme: ThemeName`
 - Output: `Record { html: String, slideCount: Int }`
 - Effects: None (pure function).
+
+## Examples
+- Input: `markdown = "# Hello\n---\n# World"`, `theme = "midnight"`
+- Output: Self-contained offline HTML presentation with 2 `<section class="slide">` elements, escaped content, and keyboard navigation script.
 
 ## Steps
 1. Call [parse-slides](../parser/@parse-slides.gnd) to extract `slides`.

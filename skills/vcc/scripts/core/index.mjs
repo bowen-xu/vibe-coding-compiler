@@ -6,6 +6,7 @@ import { loadWorkspaceSpecs } from './workspace.mjs';
                                                                         
 
 export * from './types.mjs';
+export * from './type-refs.mjs';
 export * from './version.mjs';
 export * from './parser.mjs';
 export * from './workspace.mjs';

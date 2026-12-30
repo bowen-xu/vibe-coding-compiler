@@ -156,6 +156,7 @@ Section
   / InvariantsSection
   / GroundingSection
   / SignatureSection
+  / ExamplesSection
   / StepsSection
   / TestSuitesSection
   / GenericSection
@@ -395,6 +396,32 @@ SignatureItem
       const val = parts.map((p) => p.raw).join('').trim();
       const links = parts.filter((p) => p.type === 'Link');
       return { type: 'SignatureField', field: key, value: val, raw: `- ${field}: ${val}`, links, line: location().start.line };
+    }
+  / !SectionHeading line:NonEmptyLine
+    { return { type: 'TextLine', raw: line.trim(), line: location().start.line }; }
+
+// --- Examples ---
+
+ExamplesSection
+  = "##" [ \t]+ ("Examples"i / "Example"i) _ EOL?
+    items:ExampleItem*
+    {
+      return {
+        type: 'ExamplesSection',
+        name: 'Examples',
+        line: location().start.line,
+        items: items.filter(Boolean),
+      };
+    }
+
+ExampleItem
+  = !SectionHeading BlankLine { return null; }
+  / !SectionHeading block:FencedCodeBlock
+    { return { type: 'ExampleCodeBlock', raw: block.raw, line: block.line }; }
+  / !SectionHeading "-" _ field:("Example Input"i / "Input"i / "Example Output"i / "Output"i) _ Colon _ val:$[^\n]+ EOL?
+    {
+      const key = field.toLowerCase().includes('output') ? 'output' : 'input';
+      return { type: 'ExampleField', field: key, value: val.trim(), raw: `- ${field}: ${val.trim()}`, line: location().start.line };
     }
   / !SectionHeading line:NonEmptyLine
     { return { type: 'TextLine', raw: line.trim(), line: location().start.line }; }

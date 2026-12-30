@@ -5,10 +5,17 @@ module: game-of-life/engine
 target: src/engine/count-neighbors
 ---
 
+## Description
+Counts the live cells among the 8 toroidal (wrap-around) Moore neighbors surrounding a target coordinate in a cellular automaton grid.
+
 ## Signature
 - Input: `grid: Grid`, `row: Int`, `col: Int`
 - Output: `Int` (`0..8`)
 - Effects: None (pure function).
+
+## Examples
+- Input: `grid = [[false, true, false], [false, true, false], [false, true, false]]`, `row = 1`, `col = 1`
+- Output: `2`
 
 ## Steps
 1. Let `rows` = row count of `grid`, `cols` = column count of first row (or `0` if empty); if `rows = 0` or `cols = 0`, return `0`.

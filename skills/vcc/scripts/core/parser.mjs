@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { parse as parsePeg } from './generated/gnd-parser.mjs';
                                                                               
              
+                   
                   
                       
              
@@ -362,6 +363,45 @@ function lowerSignature(section                        )                {
   }
 
   return { input, output, effects, raw: rawLines.join('\n'), links };
+}
+
+function lowerExamples(section                        )   
+                               
+                      
+  {
+  if (!section) return { examples: [], examplesRaw: '' };
+  const examples                     = [];
+  const rawLines           = [];
+  let pendingInput                                         = null;
+
+  for (const item of section.items ?? []) {
+    const line = Number(item.line ?? section.line);
+    if (item.type === 'ExampleField') {
+      const val = String(item.value ?? '').trim();
+      rawLines.push(String(item.raw ?? ''));
+      if (item.field === 'input') {
+        if (pendingInput) {
+          examples.push({ input: pendingInput.value, output: '', line: pendingInput.line });
+        }
+        pendingInput = { value: val, line };
+      } else if (item.field === 'output') {
+        if (pendingInput) {
+          examples.push({ input: pendingInput.value, output: val, line: pendingInput.line });
+          pendingInput = null;
+        } else {
+          examples.push({ input: '', output: val, line });
+        }
+      }
+    } else if (item.type === 'ExampleCodeBlock' || item.type === 'TextLine') {
+      if (typeof item.raw === 'string') rawLines.push(item.raw);
+    }
+  }
+
+  if (pendingInput) {
+    examples.push({ input: pendingInput.value, output: '', line: pendingInput.line });
+  }
+
+  return { examples, examplesRaw: rawLines.join('\n').trim() };
 }
 
 function lowerSteps(section                        )   
@@ -744,6 +784,17 @@ export function parseGndSpec(content        , filePath        , relPath        )
     }
 
     const { responsibility: description, nonGoals } = lowerResponsibility(descSection);
+    if (descSection && !description.trim()) {
+      diagnostics.push({
+        code: 'ERR_EMPTY_DESCRIPTION',
+        severity: 'error',
+        nodeId: id || undefined,
+        file: relPath,
+        line: descSection.line,
+        message: 'Data structure "## Description" must not be empty.',
+        hint: 'Write a concise summary of what this data structure models.',
+      });
+    }
     const { fields, refLinks } = lowerFields(fieldsSection, relPath, id, diagnostics);
     const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
     const testSuites = lowerTestSuites(sectionMap.get('testsuites'), relPath, id, diagnostics);
@@ -805,6 +856,19 @@ export function parseGndSpec(content        , filePath        , relPath        )
   const limits                  = {};
   if (typeof rawLimits.maxLines === 'number') limits.maxLines = rawLimits.maxLines;
 
+  const descSection = sectionMap.get('description');
+  if (!descSection) {
+    diagnostics.push({
+      code: 'ERR_MISSING_SECTION',
+      severity: 'error',
+      nodeId: id || undefined,
+      file: relPath,
+      line: 1,
+      message: 'Algorithm specification is missing required "## Description" section.',
+      hint: 'Add a "## Description" section summarizing what this algorithm does.',
+    });
+  }
+
   const sigSection = sectionMap.get('signature');
   if (!sigSection) {
     diagnostics.push({
@@ -815,6 +879,19 @@ export function parseGndSpec(content        , filePath        , relPath        )
       line: 1,
       message: 'Algorithm specification is missing required "## Signature" section.',
       hint: 'Add "## Signature" declaring Input, Output, and Effects.',
+    });
+  }
+
+  const examplesSection = sectionMap.get('examples');
+  if (!examplesSection) {
+    diagnostics.push({
+      code: 'ERR_MISSING_SECTION',
+      severity: 'error',
+      nodeId: id || undefined,
+      file: relPath,
+      line: 1,
+      message: 'Algorithm specification is missing required "## Examples" section.',
+      hint: 'Add "## Examples" with at least one "- Input: ..." and "- Output: ..." example pair.',
     });
   }
 
@@ -844,7 +921,34 @@ export function parseGndSpec(content        , filePath        , relPath        )
     });
   }
 
+  const { responsibility: description, nonGoals } = lowerResponsibility(descSection);
+  if (descSection && !description.trim()) {
+    diagnostics.push({
+      code: 'ERR_EMPTY_DESCRIPTION',
+      severity: 'error',
+      nodeId: id || undefined,
+      file: relPath,
+      line: descSection.line,
+      message: 'Algorithm "## Description" must not be empty.',
+      hint: 'Write a concise summary of what this algorithm does.',
+    });
+  }
   const signature = lowerSignature(sigSection);
+  const { examples, examplesRaw } = lowerExamples(examplesSection);
+  if (
+    examplesSection &&
+    !examples.some((ex) => ex.input.trim().length > 0 && ex.output.trim().length > 0)
+  ) {
+    diagnostics.push({
+      code: 'ERR_INVALID_EXAMPLE',
+      severity: 'error',
+      nodeId: id || undefined,
+      file: relPath,
+      line: examplesSection.line,
+      message: 'Algorithm "## Examples" must contain at least one "- Input: ..." and "- Output: ..." pair.',
+      hint: 'Add both "- Input: ..." and "- Output: ..." lines under "## Examples".',
+    });
+  }
   const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
   const { stepsRaw, callLinks } = lowerSteps(stepsSection);
   const testSuites = lowerTestSuites(suitesSection, relPath, id, diagnostics);
@@ -857,7 +961,7 @@ export function parseGndSpec(content        , filePath        , relPath        )
       file: relPath,
       line: suitesSection.line,
       message: 'Algorithm "## TestSuites" must declare at least one "### Suite:" with test cases.',
-      hint: 'Add a "### Suite: `default` -> `tests/...test.ts`" block containing `[TC-xxx]` items.',
+      hint: 'Add a "### Suite: `default` -> `tests/...`" block containing `[TC-xxx]` items.',
     });
   }
 
@@ -875,6 +979,10 @@ export function parseGndSpec(content        , filePath        , relPath        )
     signatureHash: sha256(signature.raw),
     rawContent: normalized,
     signature,
+    description,
+    nonGoals,
+    examples,
+    examplesRaw,
     invariants,
     stepsRaw,
     callLinks,

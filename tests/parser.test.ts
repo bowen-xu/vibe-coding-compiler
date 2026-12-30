@@ -119,9 +119,16 @@ module: app/bad
 target: src/bad/a.ts
 ---
 
+## Description
+Bad algorithm with duplicate test case IDs.
+
 ## Signature
 - Input: x
 - Output: y
+
+## Examples
+- Input: \`x = 1\`
+- Output: \`1\`
 
 ## Steps
 1. Call [other](./@other.gnd).
@@ -148,9 +155,16 @@ target: src/core/run.ts
 limits: { maxLines: 120 }
 ---
 
+## Description
+Main runner algorithm.
+
 ## Signature
 - Input: req
 - Output: res
+
+## Examples
+- Input: \`req = "ping"\`
+- Output: \`"pong"\`
 
 ## Steps
 1. Invoke [helper](./@helper.gnd).
@@ -168,6 +182,9 @@ limits: { maxLines: 120 }
   const res = parseGndSpec(md, '/repo/core/@run.gnd', 'core/@run.gnd');
   assert.equal(res.diagnostics.length, 0, JSON.stringify(res.diagnostics));
   assert.ok(res.spec && res.spec.kind === 'algorithm');
+  assert.equal(res.spec.examples.length, 1);
+  assert.equal(res.spec.examples[0]?.input, '`req = "ping"`');
+  assert.equal(res.spec.examples[0]?.output, '`\"pong\"`');
   assert.equal(res.spec.limits.maxLines, 120);
   assert.deepStrictEqual(res.spec.callLinks.map((l) => l.link), ['./@helper.gnd']);
   assert.equal(res.spec.testSuites[0]?.name, 'abort-and-error');
@@ -181,4 +198,26 @@ test('PEG grammar reports missing or unclosed frontmatter', () => {
 
   const unclosed = parseGndSpec('---\nkind: module\nid: x\n', '/b.gnd', 'b.gnd');
   assert.ok(unclosed.diagnostics.some((d) => d.code === 'ERR_UNCLOSED_FRONTMATTER'));
+
+  const missingDesc = parseGndSpec(
+    `---
+kind: algorithm
+id: app/core/no-desc
+module: app/core
+target: src/core/no-desc
+---
+## Signature
+- Input: x
+- Output: y
+## Steps
+1. Return x.
+## TestSuites
+### Suite: \`s\` -> \`tests/no-desc\`
+- \`[TC-1]\` Ok: x -> x
+`,
+    '/repo/core/@no-desc.gnd',
+    'core/@no-desc.gnd',
+  );
+  assert.ok(missingDesc.diagnostics.some((d) => d.code === 'ERR_MISSING_SECTION' && d.message.includes('## Description')));
+  assert.ok(missingDesc.diagnostics.some((d) => d.code === 'ERR_MISSING_SECTION' && d.message.includes('## Examples')));
 });

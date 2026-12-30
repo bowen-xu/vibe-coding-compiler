@@ -140,6 +140,12 @@ export interface SignatureSpec {
   links: LinkRef[];
 }
 
+export interface AlgorithmExample {
+  input: string;
+  output: string;
+  line: number;
+}
+
 export interface ParsedAlgorithmSpec {
   kind: 'algorithm';
   id: string;
@@ -154,6 +160,10 @@ export interface ParsedAlgorithmSpec {
   signatureHash: string;
   rawContent: string;
   signature: SignatureSpec;
+  description: string;
+  nonGoals: string[];
+  examples: AlgorithmExample[];
+  examplesRaw: string;
   invariants: InvariantItem[];
   stepsRaw: string;
   callLinks: LinkRef[];
@@ -233,6 +243,10 @@ export interface AlgorithmNode {
   recursive: boolean;
   limits: AlgorithmLimits;
   signature: SignatureSpec;
+  description: string;
+  nonGoals: string[];
+  examples: AlgorithmExample[];
+  examplesRaw: string;
   stepsRaw: string;
   localInvariants: InvariantItem[];
   inheritedInvariantIds: string[];
@@ -367,7 +381,10 @@ export interface SubgraphSlice {
     language: string;
     file: string;
     limits: AlgorithmLimits;
+    description: string;
+    nonGoals: string[];
     signature: SignatureSpec;
+    examples: AlgorithmExample[];
     steps: string;
     testSuites: Array<{
       name: string;

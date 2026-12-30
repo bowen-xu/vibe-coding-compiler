@@ -5,10 +5,17 @@ module: svg-chart-studio/chart
 target: src/chart/render-svg-chart
 ---
 
+## Description
+Computes summary statistics and renders a 760x380 dark-slate vector SVG chart combining rounded bars, a trend polyline, a dashed mean reference line, and KPI badges.
+
 ## Signature
 - Input: `title: String`, `points: List<ChartPoint>`
 - Output: `String` (valid XML SVG document)
 - Effects: None (pure function).
+
+## Examples
+- Input: `points = [{ label: "S1", value: 24 }, { label: "S2", value: 36 }]`, `title = "Sprint Velocity"`
+- Output: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380">...</svg>` with 2 bars, trend polyline, mean line at `30`, and KPI badges.
 
 ## Steps
 1. Filter `points` to entries with non-empty `label` and finite numeric `value` without mutating input; if empty, return a clean empty-state `<svg>` card.

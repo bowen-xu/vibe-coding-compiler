@@ -5,10 +5,17 @@ module: game-of-life/engine
 target: src/engine/step-grid
 ---
 
+## Description
+Advances a Conway's Game of Life grid by one generation immutably using standard survival and birth rules with toroidal edge wrapping.
+
 ## Signature
 - Input: `grid: Grid`
 - Output: `Grid`
 - Effects: None (pure function).
+
+## Examples
+- Input: `grid = [[false, true, false], [false, true, false], [false, true, false]]` (vertical blinker)
+- Output: `[[false, false, false], [true, true, true], [false, false, false]]` (horizontal blinker)
 
 ## Steps
 1. For every cell `(r, c)` in `grid`:

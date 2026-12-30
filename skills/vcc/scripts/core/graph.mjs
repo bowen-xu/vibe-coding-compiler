@@ -1,4 +1,5 @@
 import { posix } from 'node:path';
+import { BUILTIN_ABSTRACT_TYPES, extractReferencedTypeNames } from './type-refs.mjs';
 import { resolveSpecLink } from './workspace.mjs';
              
                 
@@ -206,6 +207,10 @@ export function buildVccGraph(
         recursive: spec.recursive,
         limits: { ...spec.limits },
         signature: { ...spec.signature },
+        description: spec.description,
+        nonGoals: [...spec.nonGoals],
+        examples: [...spec.examples],
+        examplesRaw: spec.examplesRaw,
         stepsRaw: spec.stepsRaw,
         localInvariants: [...spec.invariants],
         inheritedInvariantIds: [],
@@ -656,6 +661,78 @@ export function buildVccGraph(
           line: ref.line,
         });
       }
+    }
+  }
+
+  // Wire named USES edges from ## Fields and ## Signature type names -> visible DataStructureNode
+  const dsByName = new Map                             ();
+  for (const ds of Object.values(dataStructures)) {
+    const names = new Set        ([ds.name, slugToPascalCase(ds.id.split('/').pop() ?? ds.id)]);
+    for (const n of names) {
+      if (!n) continue;
+      const list = dsByName.get(n) ?? [];
+      list.push(ds);
+      dsByName.set(n, list);
+    }
+  }
+
+  function resolveVisibleDsByName(ownerModId        , typeName        )                           {
+    if (BUILTIN_ABSTRACT_TYPES.has(typeName)) return null;
+    const candidates = dsByName.get(typeName);
+    if (!candidates || candidates.length === 0) return null;
+    const sameMod = candidates.filter((d) => d.moduleId === ownerModId);
+    if (sameMod.length === 1) return sameMod[0] ?? null;
+    const ownerMod = modules[ownerModId];
+    if (!ownerMod) return null;
+    const allowedRemote = new Set([...ownerMod.depends, ...ownerMod.childModuleIds]);
+    const remoteExported = candidates.filter(
+      (d) => allowedRemote.has(d.moduleId) && d.visibility === 'export',
+    );
+    if (remoteExported.length === 1) return remoteExported[0] ?? null;
+    return null;
+  }
+
+  for (const ds of Object.values(dataStructures)) {
+    const seen = new Set(ds.usedDataStructureIds);
+    for (const field of ds.fields) {
+      const refs = new Set([
+        ...(field.typeExpr ? extractReferencedTypeNames(`\`${field.typeExpr}\``, 'data') : []),
+        ...extractReferencedTypeNames(field.description, 'data'),
+      ]);
+      for (const name of refs) {
+        const targetDs = resolveVisibleDsByName(ds.moduleId, name);
+        if (!targetDs || targetDs.id === ds.id || seen.has(targetDs.id)) continue;
+        seen.add(targetDs.id);
+        ds.usedDataStructureIds.push(targetDs.id);
+        edges.push({
+          id: `USES:${ds.id}->${targetDs.id}`,
+          type: 'USES',
+          from: ds.id,
+          to: targetDs.id,
+          file: ds.relPath,
+          line: field.line,
+        });
+      }
+    }
+  }
+
+  for (const alg of Object.values(algorithms)) {
+    const seen = new Set(alg.usedDataStructureIds);
+    const sigText = [alg.signature.input, alg.signature.output].filter(Boolean).join('\n');
+    if (!sigText) continue;
+    for (const name of extractReferencedTypeNames(sigText, 'signature')) {
+      const targetDs = resolveVisibleDsByName(alg.moduleId, name);
+      if (!targetDs || seen.has(targetDs.id)) continue;
+      seen.add(targetDs.id);
+      alg.usedDataStructureIds.push(targetDs.id);
+      edges.push({
+        id: `USES:${alg.id}->${targetDs.id}`,
+        type: 'USES',
+        from: alg.id,
+        to: targetDs.id,
+        file: alg.relPath,
+        line: 1,
+      });
     }
   }
 

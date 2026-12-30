@@ -79,18 +79,27 @@ test('markdown-slide-deck example passes spec checks and supports all 6 graph qu
   assert.ok(impact.affectedTestCases.includes('TC-RND-01'));
   assert.ok(impact.affectedTestCases.includes('TC-SLD-01'));
 
-  // 5. Topological Compilation Plan
+  // 5. Topological Compilation Plan (data-structures compile before algorithms that use them!)
   const plan = computeCompilationPlan(result.graph);
   assert.equal(plan.hasCycle, false);
-  assert.equal(plan.levels.length, 2);
+  assert.equal(plan.levels.length, 3);
   assert.deepStrictEqual(
-    plan.levels[0]?.algorithms.map((a) => a.id),
-    ['markdown-slide-deck/parser/parse-slides', 'markdown-slide-deck/theme/get-theme-css'],
+    plan.levels[0]?.items.map((it) => it.id),
+    ['markdown-slide-deck/parser/slide', 'markdown-slide-deck/theme/theme-name'],
   );
   assert.deepStrictEqual(
     plan.levels[1]?.algorithms.map((a) => a.id),
+    ['markdown-slide-deck/parser/parse-slides', 'markdown-slide-deck/theme/get-theme-css'],
+  );
+  assert.deepStrictEqual(
+    plan.levels[2]?.algorithms.map((a) => a.id),
     ['markdown-slide-deck/renderer/build-deck-html'],
   );
+
+  // Slice for parse-slides includes parsed Examples and usedDataStructures (#slide)
+  const parseSlice = sliceAlgorithmContext(result.graph, 'markdown-slide-deck/parser/parse-slides');
+  assert.ok(parseSlice?.algorithm && parseSlice.algorithm.examples.length >= 1);
+  assert.ok(parseSlice.usedDataStructures.some((d) => d.id === 'markdown-slide-deck/parser/slide'));
 });
 
 test('checker rejects cycles, orphan algorithms, dependency & visibility violations', () => {
@@ -125,9 +134,14 @@ id: mod/a/a1
 module: mod/a
 target: src/a/a1.ts
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: x
 - Output: y
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Call [b-secret](../b/@secret.gnd).
 ## TestSuites
@@ -161,9 +175,14 @@ id: mod/b/secret
 module: mod/b
 target: src/b/secret.ts
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: x
 - Output: y
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Return x.
 ## TestSuites
@@ -181,9 +200,14 @@ id: mod/b/orphan
 module: mod/b
 target: src/b/orphan.ts
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: x
 - Output: y
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Return x.
 ## TestSuites
@@ -233,9 +257,14 @@ id: proj/ts-sub/a
 module: proj/ts-sub
 target: src/ts/a.ts
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: x
 - Output: y
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Return x.
 ## TestSuites
@@ -308,9 +337,14 @@ id: proj/py-sub/infer
 module: proj/py-sub
 target: src/py/infer.py
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: tensor
 - Output: logits
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Run inference.
 ## TestSuites
@@ -327,9 +361,14 @@ module: proj/py-sub
 target: src/py/fast_kernel.rs
 language: rust
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: buf
 - Output: out
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Compute kernel.
 ## TestSuites
@@ -394,9 +433,14 @@ id: demo/clean-run
 module: demo
 target: src/clean-run
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: \`items: List<Number>\`
 - Output: \`Async<Number>\`
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Filter finite numbers and sum them.
 ## TestSuites
@@ -444,9 +488,14 @@ id: demo/py/leaky-fn
 module: demo/py
 target: src/py/leaky-fn
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: \`xs: list[float]\`
 - Output: \`Promise<Number>\`
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Check \`Number.isFinite(x)\`, \`await run()\`, \`AbortSignal\`, and \`x === 1\`.
 ## TestSuites
@@ -503,9 +552,14 @@ id: demo/bad-name
 module: demo
 target: src/bad-name
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: \`x: Int\`
 - Output: \`Int\`
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Return \`x\`.
 ## TestSuites
@@ -521,9 +575,14 @@ id: demo/good-name
 module: demo
 target: src/good-name
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: \`x: Int\`
 - Output: \`Int\`
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Return \`x\`.
 ## TestSuites
@@ -658,9 +717,14 @@ id: app/providers/fetch
 module: app/providers
 target: src/providers/fetch
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: \`spec: HttpSpec\`, \`port: HttpFetchPort\`, \`tok: SecretToken\`
 - Output: \`Void\`
+## Examples
+- Input: sample
+- Output: result
 ## Steps
 1. Execute fetch.
 ## TestSuites

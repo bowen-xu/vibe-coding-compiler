@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { checkVccGraph, extractReferencedTypeNames } from './checker.ts';
+import { checkVccGraph } from './checker.ts';
 import { buildVccGraph, slugToPascalCase } from './graph.ts';
+import { extractReferencedTypeNames } from './type-refs.ts';
 import {
   discoverSpecFiles,
   loadWorkspaceSpecs,
@@ -249,6 +250,41 @@ function rewriteMarkdownLinks(
   });
 }
 
+function rewriteNamedTypeRefs(
+  content: string,
+  typeRenames: Map<string, string>,
+): string {
+  if (typeRenames.size === 0) return content;
+  const lines = content.split('\n');
+  let activeSection = '';
+  let inFence = false;
+
+  const updated = lines.map((line) => {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      return line;
+    }
+    if (inFence) return line;
+    const secMatch = line.match(/^##\s+(.+)$/);
+    if (secMatch) {
+      activeSection = (secMatch[1] ?? '').trim().toLowerCase();
+      return line;
+    }
+    if (activeSection !== 'signature' && activeSection !== 'fields') {
+      return line;
+    }
+    return line.replace(/`([^`\n]+)`/g, (_full, inner: string) => {
+      let next = inner;
+      for (const [oldName, newName] of typeRenames) {
+        next = next.replace(new RegExp(`\\b${oldName}\\b`, 'g'), newName);
+      }
+      return `\`${next}\``;
+    });
+  });
+
+  return updated.join('\n');
+}
+
 function rewriteFrontmatterIds(
   content: string,
   idMap: Map<string, string>,
@@ -333,6 +369,7 @@ export function renameWorkspaceNode(
   const idMap = new Map<string, string>();
   const pathMap = new Map<string, string>();
   const labelRenames = new Map<string, { oldSlug: string; newSlug: string }>();
+  const typeRenames = new Map<string, string>();
   const actions: RenameFileAction[] = [];
 
   if (existingAlg) {
@@ -392,10 +429,14 @@ export function renameWorkspaceNode(
           ],
         };
       }
+      const newTypeName = slugToPascalCase(newSlug);
+      if (existingDs.name !== newTypeName) {
+        typeRenames.set(existingDs.name, newTypeName);
+      }
       pathMap.set(existingDs.filePath, newFilePath);
       labelRenames.set(existingDs.filePath, {
         oldSlug: existingDs.name,
-        newSlug: slugToPascalCase(newSlug),
+        newSlug: newTypeName,
       });
       actions.push({
         kind: 'rename_file',
@@ -471,6 +512,7 @@ export function renameWorkspaceNode(
     const original = readFileSync(oldAbs, 'utf8');
     let updated = rewriteFrontmatterIds(original, idMap);
     updated = rewriteMarkdownLinks(updated, oldAbs, newAbs, pathMap, labelRenames);
+    updated = rewriteNamedTypeRefs(updated, typeRenames);
     if (updated !== original) {
       pendingWrites.push({
         targetAbs: newAbs,

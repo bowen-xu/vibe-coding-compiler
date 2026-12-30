@@ -5,10 +5,17 @@ module: game-of-life/visual
 target: src/visual/render-life-html
 ---
 
+## Description
+Generates a self-contained, offline-ready HTML5 canvas player seeded with an initial Game of Life grid and interactive playback controls.
+
 ## Signature
 - Input: `initialGrid: Grid`, `title: String`
 - Output: `String` (standalone HTML document)
 - Effects: None (pure function).
+
+## Examples
+- Input: `initialGrid = [[false, true], [true, false]]`, `title = "Glider Demo"`
+- Output: Complete standalone HTML document containing `<canvas>`, Play/Pause/Step controls, and embedded `initialGrid` JSON.
 
 ## Steps
 1. Serialize `initialGrid` safely as JSON and HTML-escape `title`.

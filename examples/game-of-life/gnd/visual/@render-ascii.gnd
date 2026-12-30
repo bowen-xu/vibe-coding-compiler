@@ -5,10 +5,17 @@ module: game-of-life/visual
 target: src/visual/render-ascii
 ---
 
+## Description
+Formats a cellular automaton grid into a framed Unicode block string (`██` / `··`) with generation and live-cell headers for terminal display.
+
 ## Signature
 - Input: `grid: Grid`, `generation: Int`
 - Output: `String`
 - Effects: None (pure function).
+
+## Examples
+- Input: `grid = [[true, false], [false, true]]`, `generation = 0`
+- Output: `"Gen 0 (live: 2)\n┌────┐\n│██··│\n│··██│\n└────┘"`
 
 ## Steps
 1. Count total live cells in `grid`.

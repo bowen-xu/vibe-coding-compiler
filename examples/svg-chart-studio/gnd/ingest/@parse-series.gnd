@@ -5,10 +5,17 @@ module: svg-chart-studio/ingest
 target: src/ingest/parse-series
 ---
 
+## Description
+Parses raw `label,value` CSV text into a clean list of validated `DataPoint` records while skipping header lines and malformed or non-finite rows.
+
 ## Signature
 - Input: `csv: String`
 - Output: `List<DataPoint>`
 - Effects: None (pure function).
+
+## Examples
+- Input: `csv = "sprint,velocity\nS1,24\nS2,31\nbad,NaN"`
+- Output: `[{ label: "S1", value: 24 }, { label: "S2", value: 31 }]`
 
 ## Steps
 1. Split `csv` into trimmed non-empty lines.

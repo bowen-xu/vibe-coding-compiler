@@ -5,10 +5,17 @@ module: markdown-slide-deck/parser
 target: src/parser/parse-slides
 ---
 
+## Description
+Splits raw `---`-delimited Markdown text into an ordered list of structured `Slide` objects containing titles, subtitles, bullet items, and paragraphs.
+
 ## Signature
 - Input: `markdown: String`
 - Output: `List<Slide>`
 - Effects: None (pure function).
+
+## Examples
+- Input: `markdown = "# Welcome\n## Intro\n- Fast\n---\n# Summary\nDone."`
+- Output: `[{ title: "Welcome", subtitle: "Intro", bullets: ["Fast"], paragraphs: [] }, { title: "Summary", bullets: [], paragraphs: ["Done."] }]`
 
 ## Steps
 1. Normalize line endings to LF and split `markdown` on lines containing only `---` (discarding empty chunks).

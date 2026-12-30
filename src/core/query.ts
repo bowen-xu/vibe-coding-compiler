@@ -147,15 +147,16 @@ export function searchGraph(graph: VccGraph, options: SearchOptions = {}): Searc
   if (!options.kind || options.kind === 'algorithm') {
     for (const alg of Object.values(graph.algorithms)) {
       if (options.exportedOnly && alg.visibility !== 'export') continue;
-      const text = `${alg.id} ${alg.moduleId} ${alg.target} ${alg.signature.raw} ${alg.stepsRaw}`;
+      const text = `${alg.id} ${alg.moduleId} ${alg.target} ${alg.description} ${alg.signature.raw} ${alg.stepsRaw}`;
       if (matches(text)) {
+        const descFirst = alg.description.split('\n')[0] ?? '';
         hits.push({
           kind: 'algorithm',
           id: alg.id,
           ownerId: alg.moduleId,
           visibility: alg.visibility,
           file: alg.relPath,
-          summary: `${alg.signature.input ? `in(${alg.signature.input}) ` : ''}-> ${alg.signature.output || 'void'}`.trim(),
+          summary: descFirst || `${alg.signature.input ? `in(${alg.signature.input}) ` : ''}-> ${alg.signature.output || 'void'}`.trim(),
         });
       }
     }
@@ -354,7 +355,10 @@ export function sliceAlgorithmContext(
       language: alg.language,
       file: alg.relPath,
       limits: alg.limits,
+      description: alg.description,
+      nonGoals: alg.nonGoals,
       signature: alg.signature,
+      examples: alg.examples,
       steps: alg.stepsRaw,
       testSuites,
     },

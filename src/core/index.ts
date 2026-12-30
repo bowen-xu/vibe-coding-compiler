@@ -6,6 +6,7 @@ import { loadWorkspaceSpecs } from './workspace.ts';
 import type { CodeAuditReport, Diagnostic, VccGraph } from './types.ts';
 
 export * from './types.ts';
+export * from './type-refs.ts';
 export * from './version.ts';
 export * from './parser.ts';
 export * from './workspace.ts';

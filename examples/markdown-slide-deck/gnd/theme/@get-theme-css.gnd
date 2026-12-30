@@ -5,10 +5,17 @@ module: markdown-slide-deck/theme
 target: src/theme/get-theme-css
 ---
 
+## Description
+Returns a complete, self-contained CSS stylesheet for the requested presentation deck visual theme (`midnight` or `paper`).
+
 ## Signature
 - Input: `theme: ThemeName`
 - Output: `String` (complete CSS stylesheet)
 - Effects: None (pure function).
+
+## Examples
+- Input: `theme = "midnight"`
+- Output: Self-contained CSS stylesheet string defining dark-slate slide deck layout, typography, and progress bar styles.
 
 ## Steps
 1. Select color tokens for `midnight` (dark slate canvas, crisp white text, blue accent) or `paper` (warm light canvas, ink text, indigo accent).

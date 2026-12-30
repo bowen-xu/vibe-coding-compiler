@@ -179,7 +179,9 @@ limits:                       # Optional (omit by default unless explicitly requ
 
 | Section | Required | Semantics |
 | --- | --- | --- |
+| `## Description` | Yes | Concisely summarizes what this algorithm does and why it exists (supports optional `- Non-Goal: ...` lines). |
 | `## Signature` | Yes | Declares `Input`, `Output`, and `Effects` (observable side effects). |
+| `## Examples` | Yes | Concrete `- Input: ...` / `- Output: ...` example pair(s) illustrating expected runtime behavior without polluting formal `## Signature`. |
 | `## Invariants` | No | Local invariants and edge-case rules (`[INV-xxx]`), combined with all inherited ancestor module invariants. |
 | `## Steps` | Yes | Organizes executable operations (sequence, branching, loops, concurrency/cancellation, error handling, rollback). **Nested calls to other algorithms must use standard Markdown relative links `[name](./@path.gnd)`** so the compiler builds an exact call graph. |
 | `## TestSuites` | **Yes** | Declares mandatory test suites and 1:1 test cases verifying this algorithm. |
@@ -207,10 +209,17 @@ module: zener/core
 target: src/core/run-turn
 ---
 
+## Description
+Executes the main iterative model-sampling and tool-feedback turn loop until completion, cancellation, or step-budget exhaustion.
+
 ## Signature
 - Input: `state: SessionState`, `provider: ModelProvider`, `cancelSignal: CancelSignal`, `maxSteps: Int`
 - Output: `Async<TurnResult>`
 - Effects: Emits structured turn events; may trigger authorized tool executions.
+
+## Examples
+- Input: `state = { messages: [{ role: "user", content: "List open issues" }] }`, `maxSteps = 4`
+- Output: `{ status: "completed", steps: 2, messages: [..., { role: "assistant", content: "Found 3 open issues." }] }`
 
 ## Invariants
 - [INV-TURN-01] Abort immediately when `cancelSignal` is triggered without committing partial tool results to `state`.

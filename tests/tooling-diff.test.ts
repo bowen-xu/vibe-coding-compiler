@@ -87,9 +87,16 @@ module: zener/contracts
 target: src/contracts/validate
 ---
 
+## Description
+Test algorithm.
+
 ## Signature
 - Input: \`input: TaskInput\`
 - Output: \`Bool\`
+
+## Examples
+- Input: sample
+- Output: result
 
 ## Steps
 1. Verify input fields and return true.
@@ -129,9 +136,16 @@ module: zener/core
 target: src/core/run
 ---
 
+## Description
+Test algorithm.
+
 ## Signature
 - Input: \`input: TaskInput\`
 - Output: \`Void\`
+
+## Examples
+- Input: sample
+- Output: result
 
 ## Steps
 1. Call [validate](../contracts/@validate.gnd).
@@ -180,11 +194,13 @@ test('vcc rename atomically renames data-structures, algorithms, and modules, up
     assert.equal(existsSync(join(dir, 'gnd', 'contracts', '@validate.gnd')), true);
     assert.equal(existsSync(join(dir, 'gnd', 'contracts', '@check-input.gnd')), false);
 
-    // 2. Real data-structure rename updates #filename and owning module.gnd link
+    // 2. Real data-structure rename updates #filename, owning module.gnd link, AND named type refs in ## Signature (0 warnings!)
     const realDs = renameWorkspaceNode(dir, 'zener/contracts/task-input', 'zener/contracts/job-input');
     assert.equal(realDs.ok, true, JSON.stringify(realDs.diagnostics, null, 2));
+    assert.equal(realDs.diagnostics.length, 0, JSON.stringify(realDs.diagnostics, null, 2));
     assert.equal(existsSync(join(dir, 'gnd', 'contracts', '#job-input.gnd')), true);
     assert.ok(readFileSync(join(dir, 'gnd', 'contracts', 'module.gnd'), 'utf8').includes('./#job-input.gnd'));
+    assert.ok(readFileSync(join(dir, 'gnd', 'core', '@run.gnd'), 'utf8').includes('JobInput'));
 
     // 3. Real algorithm rename updates filename, owning module.gnd, and caller @run.gnd
     const realAlg = renameWorkspaceNode(dir, 'zener/contracts/validate', 'zener/contracts/check-input');

@@ -72,9 +72,14 @@ target: src/a/a1.ts
 limits:
   maxLines: 5
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: x
 - Output: y
+## Examples
+- Input: 1
+- Output: 1
 ## Steps
 1. Return x.
 ## TestSuites
@@ -106,9 +111,14 @@ id: mod/b/b1
 module: mod/b
 target: src/b/b1.ts
 ---
+## Description
+Test algorithm.
 ## Signature
 - Input: x
 - Output: x
+## Examples
+- Input: 1
+- Output: 1
 ## Steps
 1. Return x.
 ## TestSuites
@@ -187,7 +197,7 @@ test('WebUI route resolver serves HTML and live graph/slice/impact APIs', () => 
   };
   assert.equal(payload.ok, true);
   assert.ok(payload.graph.modules['markdown-slide-deck/renderer']);
-  assert.equal(payload.plan.levels.length, 2);
+  assert.equal(payload.plan.levels.length, 3);
 
   const sliceRes = resolveRoute(
     `/api/slice?id=${encodeURIComponent('markdown-slide-deck/renderer/build-deck-html')}`,

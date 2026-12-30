@@ -321,6 +321,7 @@ export function diffGraphs(
     }
     if (b.language !== c.language) changes.push(`language (${b.language} -> ${c.language})`);
     if (b.target !== c.target) changes.push(`target (${b.target} -> ${c.target})`);
+    if (b.description !== c.description) changes.push('description');
     if (b.stepsRaw !== c.stepsRaw) changes.push('steps');
 
     const calleeDiff = setDiff(b.calleeIds, c.calleeIds);
