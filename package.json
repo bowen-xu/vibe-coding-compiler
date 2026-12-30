@@ -1,0 +1,25 @@
+{
+  "name": "vibe-coding-compiler",
+  "version": "0.1.0",
+  "description": "Vibe Coding Compiler (VCC) — compiler, Peggy PEG grammar, internal graph IR, and WebUI for Grounded Natural Description Language (.gnd.md).",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "vcc": "./dist/cli.mjs"
+  },
+  "exports": {
+    ".": "./dist/core/index.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build:grammar": "node scripts/build-grammar.ts",
+    "build": "node scripts/build.ts",
+    "test": "node scripts/build-grammar.ts && node --test tests/*.test.ts",
+    "vcc": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "peggy": "^5.1.1"
+  }
+}

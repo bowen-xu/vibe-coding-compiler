@@ -1,0 +1,84 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { parseGndSpec } from './parser.ts';
+import type { Diagnostic, ParsedSpec } from './types.ts';
+
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  '.vcc',
+  '.tmp',
+  '.cache',
+  'coverage',
+  'confidential',
+]);
+
+export function toPosixPath(p: string): string {
+  return p.split(sep).join('/');
+}
+
+export function discoverSpecFiles(rootDir: string): string[] {
+  const absRoot = resolve(rootDir);
+  const found: string[] = [];
+
+  function walk(dir: string): void {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (IGNORED_DIRS.has(entry)) continue;
+      const full = join(dir, entry);
+      let stat;
+      try {
+        stat = statSync(full);
+      } catch {
+        continue;
+      }
+      if (stat.isDirectory()) {
+        walk(full);
+      } else if (entry.endsWith('.gnd.md')) {
+        found.push(full);
+      }
+    }
+  }
+
+  walk(absRoot);
+  return found.sort();
+}
+
+export function resolveSpecLink(fromFilePath: string, link: string): string {
+  const cleanLink = link.split('#')[0]?.trim() ?? link;
+  return resolve(dirname(fromFilePath), cleanLink);
+}
+
+export function loadWorkspaceSpecs(rootDir: string): {
+  rootDir: string;
+  specs: ParsedSpec[];
+  diagnostics: Diagnostic[];
+} {
+  const absRoot = resolve(rootDir);
+  const files = discoverSpecFiles(absRoot);
+  const specs: ParsedSpec[] = [];
+  const diagnostics: Diagnostic[] = [];
+
+  for (const filePath of files) {
+    const relPath = toPosixPath(relative(absRoot, filePath));
+    const content = readFileSync(filePath, 'utf8');
+    const parsed = parseGndSpec(content, filePath, relPath);
+    diagnostics.push(...parsed.diagnostics);
+    if (parsed.spec && parsed.spec.id) {
+      specs.push(parsed.spec);
+    }
+  }
+
+  return { rootDir: absRoot, specs, diagnostics };
+}
+
+export function fileExists(absPath: string): boolean {
+  return existsSync(absPath);
+}

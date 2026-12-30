@@ -1,0 +1,360 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import {
+  compileWorkspace,
+  computeCompilationPlan,
+  computeImpact,
+  getOverview,
+  getWriteFence,
+  searchGraph,
+  sliceAlgorithmContext,
+} from '../src/core/index.ts';
+
+const EXAMPLE_DIR = resolve(import.meta.dirname, '..', 'examples', 'markdown-slide-deck');
+
+test('markdown-slide-deck example passes spec checks and supports all 6 graph queries', () => {
+  const result = compileWorkspace(EXAMPLE_DIR);
+  assert.equal(result.ok, true, JSON.stringify(result.diagnostics, null, 2));
+  assert.equal(result.graph.archRootId, 'markdown-slide-deck');
+  assert.equal(result.graph.defaultLanguage, 'typescript');
+  assert.deepStrictEqual(result.graph.rootModuleIds, ['markdown-slide-deck']);
+
+  // Inherited invariants and language propagate from arch.gnd.md -> renderer -> build-deck-html
+  const buildDeck = result.graph.algorithms['markdown-slide-deck/renderer/build-deck-html'];
+  assert.ok(buildDeck);
+  assert.equal(buildDeck.language, 'typescript');
+  assert.deepStrictEqual(buildDeck.inheritedInvariantIds, [
+    'INV-SLIDE-01',
+    'INV-SLIDE-02',
+  ]);
+
+  // 1. Overview
+  const overview = getOverview(result.graph, 2);
+  assert.equal(overview.length, 1);
+  assert.equal(overview[0]?.id, 'markdown-slide-deck');
+  assert.equal(overview[0]?.children.length, 3);
+
+  // 2. Search (exported only)
+  const exportedHits = searchGraph(result.graph, { kind: 'algorithm', exportedOnly: true });
+  assert.deepStrictEqual(
+    exportedHits.map((h) => h.id),
+    [
+      'markdown-slide-deck/parser/parse-slides',
+      'markdown-slide-deck/renderer/build-deck-html',
+      'markdown-slide-deck/theme/get-theme-css',
+    ],
+  );
+
+  // 3. Slice + Write Fence
+  const slice = sliceAlgorithmContext(result.graph, 'markdown-slide-deck/renderer/build-deck-html');
+  assert.ok(slice);
+  assert.equal(slice.algorithm.language, 'typescript');
+  assert.equal(slice.callees.length, 2);
+  assert.equal(slice.inheritedInvariants.length, 2);
+  assert.deepStrictEqual(slice.writeFence, [
+    'src/renderer/build-deck-html.ts',
+    'tests/build-deck-html.test.ts',
+  ]);
+  assert.deepStrictEqual(
+    getWriteFence(result.graph, 'markdown-slide-deck/renderer/build-deck-html'),
+    ['src/renderer/build-deck-html.ts', 'tests/build-deck-html.test.ts'],
+  );
+
+  // 4. Blast Radius Impact
+  const impact = computeImpact(result.graph, 'markdown-slide-deck/parser/parse-slides');
+  assert.ok(impact);
+  assert.deepStrictEqual(impact.affectedAlgorithms, [
+    'markdown-slide-deck/parser/parse-slides',
+    'markdown-slide-deck/renderer/build-deck-html',
+  ]);
+  assert.ok(impact.affectedTestCases.includes('TC-RND-01'));
+  assert.ok(impact.affectedTestCases.includes('TC-SLD-01'));
+
+  // 5. Topological Compilation Plan
+  const plan = computeCompilationPlan(result.graph);
+  assert.equal(plan.hasCycle, false);
+  assert.equal(plan.levels.length, 2);
+  assert.deepStrictEqual(
+    plan.levels[0]?.algorithms.map((a) => a.id),
+    ['markdown-slide-deck/parser/parse-slides', 'markdown-slide-deck/theme/get-theme-css'],
+  );
+  assert.deepStrictEqual(
+    plan.levels[1]?.algorithms.map((a) => a.id),
+    ['markdown-slide-deck/renderer/build-deck-html'],
+  );
+});
+
+test('checker rejects cycles, orphan algorithms, dependency & visibility violations', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vcc-check-'));
+  try {
+    mkdirSync(join(dir, 'a'), { recursive: true });
+    mkdirSync(join(dir, 'b'), { recursive: true });
+
+    // Module A depends on B; Module B depends on A (cycle)
+    writeFileSync(
+      join(dir, 'a', 'module.gnd.md'),
+      `---
+kind: module
+id: mod/a
+target: src/a/
+depends:
+  - mod/b
+---
+## Responsibility
+Module A.
+## Grounding
+- Algorithms:
+  - \`export\` [a1](./a1.gnd.md): Calls private alg in B.
+`,
+    );
+
+    writeFileSync(
+      join(dir, 'a', 'a1.gnd.md'),
+      `---
+kind: algorithm
+id: mod/a/a1
+module: mod/a
+target: src/a/a1.ts
+---
+## Signature
+- Input: x
+- Output: y
+## Steps
+1. Call [b-secret](../b/secret.gnd.md).
+## TestSuites
+### Suite: \`s\` -> \`tests/a1.test.ts\`
+- \`[TC-A1]\` Test: x -> y
+`,
+    );
+
+    writeFileSync(
+      join(dir, 'b', 'module.gnd.md'),
+      `---
+kind: module
+id: mod/b
+target: src/b/
+depends:
+  - mod/a
+---
+## Responsibility
+Module B.
+## Grounding
+- Algorithms:
+  - \`internal\` [secret](./secret.gnd.md): Private helper.
+`,
+    );
+
+    writeFileSync(
+      join(dir, 'b', 'secret.gnd.md'),
+      `---
+kind: algorithm
+id: mod/b/secret
+module: mod/b
+target: src/b/secret.ts
+---
+## Signature
+- Input: x
+- Output: y
+## Steps
+1. Return x.
+## TestSuites
+### Suite: \`s\` -> \`tests/secret.test.ts\`
+- \`[TC-B1]\` Test: x -> x
+`,
+    );
+
+    // Orphan algorithm not registered in mod/b
+    writeFileSync(
+      join(dir, 'b', 'orphan.gnd.md'),
+      `---
+kind: algorithm
+id: mod/b/orphan
+module: mod/b
+target: src/b/orphan.ts
+---
+## Signature
+- Input: x
+- Output: y
+## Steps
+1. Return x.
+## TestSuites
+### Suite: \`s\` -> \`tests/orphan.test.ts\`
+- \`[TC-ORPHAN]\` Test: x -> x
+`,
+    );
+
+    const res = compileWorkspace(dir);
+    assert.equal(res.ok, false);
+    const codes = new Set(res.diagnostics.map((d) => d.code));
+    assert.ok(codes.has('ERR_MODULE_CYCLE'), `expected ERR_MODULE_CYCLE in ${[...codes]}`);
+    assert.ok(codes.has('ERR_VISIBILITY_VIOLATION'), `expected ERR_VISIBILITY_VIOLATION in ${[...codes]}`);
+    assert.ok(codes.has('ERR_ORPHAN_ALGORITHM'), `expected ERR_ORPHAN_ALGORITHM in ${[...codes]}`);
+    assert.ok(res.graph.edges.some((e) => e.type === 'VIOLATION'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('enforces arch.gnd.md root, required default language, and supports language inheritance + overrides', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vcc-arch-lang-'));
+  try {
+    mkdirSync(join(dir, 'py-sub'), { recursive: true });
+    mkdirSync(join(dir, 'ts-sub'), { recursive: true });
+
+    // 1. Without arch.gnd.md -> ERR_MISSING_ARCH_ROOT
+    writeFileSync(
+      join(dir, 'ts-sub', 'module.gnd.md'),
+      `---
+kind: module
+id: proj/ts-sub
+target: src/ts/
+---
+## Responsibility
+TS module.
+## Grounding
+- Algorithms:
+  - \`export\` [a](./a.gnd.md): Default inherited language.
+`,
+    );
+    writeFileSync(
+      join(dir, 'ts-sub', 'a.gnd.md'),
+      `---
+kind: algorithm
+id: proj/ts-sub/a
+module: proj/ts-sub
+target: src/ts/a.ts
+---
+## Signature
+- Input: x
+- Output: y
+## Steps
+1. Return x.
+## TestSuites
+### Suite: \`basic\`
+- \`[TC-A1]\` Ok: x -> x
+`,
+    );
+
+    const noArchRes = compileWorkspace(dir);
+    assert.equal(noArchRes.ok, false);
+    assert.ok(noArchRes.diagnostics.some((d) => d.code === 'ERR_MISSING_ARCH_ROOT'));
+
+    // 2. arch.gnd.md missing language -> ERR_MISSING_ARCH_LANGUAGE
+    writeFileSync(
+      join(dir, 'arch.gnd.md'),
+      `---
+kind: module
+id: proj
+target: src/
+---
+## Responsibility
+Root.
+## Grounding
+- Submodules:
+  - [ts-sub](./ts-sub/module.gnd.md): TS.
+`,
+    );
+    const noLangRes = compileWorkspace(dir);
+    assert.equal(noLangRes.ok, false);
+    assert.ok(noLangRes.diagnostics.some((d) => d.code === 'ERR_MISSING_ARCH_LANGUAGE'));
+
+    // 3. Valid arch.gnd.md with language: typescript + submodule override python + algorithm override rust
+    writeFileSync(
+      join(dir, 'arch.gnd.md'),
+      `---
+kind: module
+id: proj
+target: src/
+language: typescript
+---
+## Responsibility
+Root.
+## Grounding
+- Submodules:
+  - [ts-sub](./ts-sub/module.gnd.md): TS.
+  - [py-sub](./py-sub/module.gnd.md): Python override.
+`,
+    );
+    writeFileSync(
+      join(dir, 'py-sub', 'module.gnd.md'),
+      `---
+kind: module
+id: proj/py-sub
+target: src/py/
+language: python
+---
+## Responsibility
+Python ML submodule.
+## Grounding
+- Algorithms:
+  - \`export\` [infer](./infer.gnd.md): Inherits python.
+  - \`export\` [fast-kernel](./fast-kernel.gnd.md): Overrides to rust.
+`,
+    );
+    writeFileSync(
+      join(dir, 'py-sub', 'infer.gnd.md'),
+      `---
+kind: algorithm
+id: proj/py-sub/infer
+module: proj/py-sub
+target: src/py/infer.py
+---
+## Signature
+- Input: tensor
+- Output: logits
+## Steps
+1. Run inference.
+## TestSuites
+### Suite: \`infer\`
+- \`[TC-PY-1]\` Runs: input -> logits
+`,
+    );
+    writeFileSync(
+      join(dir, 'py-sub', 'fast-kernel.gnd.md'),
+      `---
+kind: algorithm
+id: proj/py-sub/fast-kernel
+module: proj/py-sub
+target: src/py/fast_kernel.rs
+language: rust
+---
+## Signature
+- Input: buf
+- Output: out
+## Steps
+1. Compute kernel.
+## TestSuites
+### Suite: \`kernel\`
+- \`[TC-RS-1]\` Computes: buf -> out
+`,
+    );
+
+    const validRes = compileWorkspace(dir);
+    assert.equal(validRes.ok, true, JSON.stringify(validRes.diagnostics, null, 2));
+    assert.equal(validRes.graph.defaultLanguage, 'typescript');
+    assert.equal(validRes.graph.modules['proj/ts-sub']?.language, 'typescript');
+    assert.equal(validRes.graph.algorithms['proj/ts-sub/a']?.language, 'typescript');
+    assert.equal(validRes.graph.modules['proj/py-sub']?.language, 'python');
+    assert.equal(validRes.graph.algorithms['proj/py-sub/infer']?.language, 'python');
+    assert.equal(validRes.graph.algorithms['proj/py-sub/fast-kernel']?.language, 'rust');
+
+    // Implicit TestSuite target paths respect effective language
+    assert.equal(
+      validRes.graph.testSuites['proj/py-sub/infer::suite:infer']?.target,
+      'tests/proj/py-sub/infer_infer_test.py',
+    );
+    assert.equal(
+      validRes.graph.testSuites['proj/py-sub/fast-kernel::suite:kernel']?.target,
+      'tests/proj/py-sub/fast-kernel_kernel_test.rs',
+    );
+
+    // Slice carries effective language
+    const rsSlice = sliceAlgorithmContext(validRes.graph, 'proj/py-sub/fast-kernel');
+    assert.equal(rsSlice?.algorithm.language, 'rust');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

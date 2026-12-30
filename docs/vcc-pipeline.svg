@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 22 1776 912">
+  <defs>
+    <style>
+      .font-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .callout-title { font-size: 19px; font-weight: 500; fill: #263042; }
+      .card-title { font-size: 22px; font-weight: 700; fill: #ffffff; }
+      .card-kicker { font-size: 12px; font-weight: 700; fill: rgba(255,255,255,0.72); letter-spacing: 0.08em; }
+      .end-title { font-size: 35px; font-weight: 700; fill: #181d29; }
+      .end-sub { font-size: 20px; font-weight: 400; fill: #536076; }
+      .dot-line { fill: none; stroke: #475569; stroke-width: 2.5; stroke-dasharray: 4 7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.72; }
+    </style>
+
+    <linearGradient id="stage1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="stage2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#1e40af"/>
+    </linearGradient>
+    <linearGradient id="stage3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <linearGradient id="stage4" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#115e59"/>
+    </linearGradient>
+
+    <filter id="softShadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+    <filter id="trayShadow" x="-5%" y="-5%" width="110%" height="114%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+
+    <marker id="flowArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#334155"/>
+    </marker>
+    <marker id="stageArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Lighter Clean Canvas Backdrop (tight margins) -->
+  <rect x="13" y="23" width="1774" height="910" rx="28" fill="#f5f7fa" stroke="#e2e8f0" stroke-width="2"/>
+
+  <!-- ===================================================================== -->
+  <!-- TOP CALLOUTS (CONNECTORS DRAWN ABOVE TRAY BELOW)                      -->
+  <!-- ===================================================================== -->
+  <g transform="translate(150, 74)">
+    <rect x="0" y="0" width="268" height="92" rx="16" fill="#eaf0f8" stroke="#d5e0ef" stroke-width="1.5"/>
+    <text x="134" y="40" text-anchor="middle" class="font-sans callout-title">Normalized Markdown</text>
+    <text x="134" y="67" text-anchor="middle" class="font-sans callout-title">syntax &amp; semantics</text>
+  </g>
+
+  <g transform="translate(492, 50)">
+    <rect x="0" y="0" width="286" height="92" rx="16" fill="#eaf0f8" stroke="#d5e0ef" stroke-width="1.5"/>
+    <text x="143" y="40" text-anchor="middle" class="font-sans callout-title">Enforces DAG, visibility</text>
+    <text x="143" y="67" text-anchor="middle" class="font-sans callout-title">&amp; inherited invariants</text>
+  </g>
+
+  <g transform="translate(1022, 50)">
+    <rect x="0" y="0" width="286" height="92" rx="16" fill="#eaf0f8" stroke="#d5e0ef" stroke-width="1.5"/>
+    <text x="143" y="40" text-anchor="middle" class="font-sans callout-title">Canonical graph IR for</text>
+    <text x="143" y="67" text-anchor="middle" class="font-sans callout-title">slicing, planning &amp; UI</text>
+  </g>
+
+  <g transform="translate(1382, 74)">
+    <rect x="0" y="0" width="268" height="92" rx="16" fill="#eaf0f8" stroke="#d5e0ef" stroke-width="1.5"/>
+    <text x="134" y="40" text-anchor="middle" class="font-sans callout-title">Scoped LLM codegen</text>
+    <text x="134" y="67" text-anchor="middle" class="font-sans callout-title">&amp; 1:1 test auditing</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- LEFT INPUT: GND SPEC WINDOW (PRESERVED)                               -->
+  <!-- ===================================================================== -->
+  <g transform="translate(36, 392)" filter="url(#softShadow)">
+    <rect x="0" y="0" width="320" height="236" rx="18" fill="#2d3540"/>
+    <circle cx="24" cy="24" r="7.5" fill="#ff5f57"/>
+    <circle cx="48" cy="24" r="7.5" fill="#ffbb2e"/>
+    <circle cx="72" cy="24" r="7.5" fill="#27c841"/>
+    <text x="298" y="29" text-anchor="end" class="font-mono" font-size="13" fill="#94a3b8">run.gnd.md</text>
+    <text x="20" y="62" class="font-mono" font-size="14.5" fill="#94a3b8">---</text>
+    <text x="20" y="84" class="font-mono" font-size="14.5"><tspan fill="#c084fc">kind:</tspan><tspan fill="#e2e8f0"> algorithm</tspan></text>
+    <text x="20" y="106" class="font-mono" font-size="14.5"><tspan fill="#c084fc">language:</tspan><tspan fill="#fbbf24"> typescript</tspan></text>
+    <text x="20" y="128" class="font-mono" font-size="14.5" fill="#94a3b8">---</text>
+    <text x="20" y="154" class="font-mono" font-size="14.5" fill="#38bdf8">## Steps</text>
+    <text x="20" y="176" class="font-mono" font-size="14"><tspan fill="#e2e8f0">1. Call </tspan><tspan fill="#4ade80">[helper](./h.gnd.md)</tspan></text>
+    <text x="20" y="202" class="font-mono" font-size="14.5" fill="#38bdf8">## TestSuites</text>
+    <text x="20" y="222" class="font-mono" font-size="13.5"><tspan fill="#fbbf24">- [TC-01]</tspan><tspan fill="#cbd5e1"> Verified 1:1</tspan></text>
+  </g>
+  <text x="196" y="676" text-anchor="middle" class="font-sans end-title">GND Code</text>
+  <text x="196" y="708" text-anchor="middle" class="font-sans end-sub">.gnd.md (module &amp; algorithm)</text>
+
+  <!-- Clean Main Flow Connector: Left -> Pipeline -->
+  <line x1="364" y1="510" x2="416" y2="510" stroke="#334155" stroke-width="3.5" stroke-linecap="round" marker-end="url(#flowArrow)"/>
+
+  <!-- ===================================================================== -->
+  <!-- CENTER: ORIGINAL VCC COMPILER TRAY + 4 UPRIGHT STAGE PANELS           -->
+  <!-- ===================================================================== -->
+  <g filter="url(#trayShadow)">
+    <rect x="428" y="294" width="964" height="432" rx="28" fill="#ffffff" stroke="#d8e1ee" stroke-width="2"/>
+  </g>
+  <!-- Subtle header badge on tray border -->
+  <rect x="866" y="276" width="88" height="36" rx="18" fill="#1e293b"/>
+  <text x="910" y="299" text-anchor="middle" class="mono font-mono" font-size="15" font-weight="700" fill="#f8fafc">VCC</text>
+
+  <!-- Top Dotted Connectors rendered above tray, ending with subtle anchor dots -->
+  <polyline class="dot-line" points="284,168 284,218 556,218 556,331"/>
+  <circle cx="556" cy="334" r="5.5" fill="#475569"/>
+
+  <polyline class="dot-line" points="635,144 635,196 792,196 792,331"/>
+  <circle cx="792" cy="334" r="5.5" fill="#475569"/>
+
+  <polyline class="dot-line" points="1165,144 1165,196 1028,196 1028,331"/>
+  <circle cx="1028" cy="334" r="5.5" fill="#475569"/>
+
+  <polyline class="dot-line" points="1516,168 1516,218 1264,218 1264,331"/>
+  <circle cx="1264" cy="334" r="5.5" fill="#475569"/>
+
+  <!-- Stage 1: GND Parser -->
+  <g transform="translate(458, 344)" filter="url(#softShadow)">
+    <rect x="0" y="0" width="196" height="332" rx="20" fill="url(#stage1)"/>
+    <text x="98" y="34" text-anchor="middle" class="font-mono card-kicker">STAGE 01</text>
+    <text x="98" y="64" text-anchor="middle" class="font-sans card-title">GND Parser</text>
+
+    <!-- Visual: Parse Tree -->
+    <rect x="18" y="88" width="160" height="174" rx="14" fill="rgba(15,23,42,0.28)"/>
+    <line x1="98" y1="146" x2="98" y2="176" stroke="#93c5fd" stroke-width="3.5"/>
+    <line x1="56" y1="176" x2="140" y2="176" stroke="#93c5fd" stroke-width="3.5"/>
+    <line x1="56" y1="176" x2="56" y2="198" stroke="#93c5fd" stroke-width="3.5"/>
+    <line x1="140" y1="176" x2="140" y2="198" stroke="#93c5fd" stroke-width="3.5"/>
+    <rect x="54" y="106" width="88" height="42" rx="10" fill="#0f172a"/>
+    <text x="98" y="133" text-anchor="middle" class="font-mono" font-size="16" font-weight="700" fill="#ffffff">arch</text>
+    <rect x="26" y="198" width="60" height="42" rx="10" fill="#0f172a"/>
+    <text x="56" y="225" text-anchor="middle" class="font-mono" font-size="15" font-weight="700" fill="#93c5fd">mod</text>
+    <rect x="110" y="198" width="60" height="42" rx="10" fill="#0f172a"/>
+    <text x="140" y="225" text-anchor="middle" class="font-mono" font-size="15" font-weight="700" fill="#38bdf8">alg</text>
+
+    <text x="98" y="298" text-anchor="middle" class="font-mono" font-size="13.5" fill="rgba(255,255,255,0.88)">syntax tree</text>
+  </g>
+
+  <!-- Connector 1 -> 2 -->
+  <line x1="658" y1="510" x2="684" y2="510" stroke="#64748b" stroke-width="3" stroke-linecap="round" marker-end="url(#stageArrow)"/>
+
+  <!-- Stage 2: Static Check -->
+  <g transform="translate(694, 344)" filter="url(#softShadow)">
+    <rect x="0" y="0" width="196" height="332" rx="20" fill="url(#stage2)"/>
+    <text x="98" y="34" text-anchor="middle" class="font-mono card-kicker">STAGE 02</text>
+    <text x="98" y="64" text-anchor="middle" class="font-sans card-title">Static Check</text>
+
+    <!-- Visual: Gate Shield + Rule Badges -->
+    <rect x="18" y="88" width="160" height="174" rx="14" fill="rgba(15,23,42,0.28)"/>
+    <path d="M98 104 L144 120 V166 C144 198 122 218 98 228 C74 218 52 198 52 166 V120 Z" fill="#0f172a"/>
+    <polyline points="78,166 93,182 122,146" fill="none" stroke="#4ade80" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="26" y="232" width="44" height="22" rx="6" fill="#38bdf8"/>
+    <text x="48" y="247" text-anchor="middle" class="font-mono" font-size="11.5" font-weight="700" fill="#0f172a">DAG</text>
+    <rect x="76" y="232" width="44" height="22" rx="6" fill="#38bdf8"/>
+    <text x="98" y="247" text-anchor="middle" class="font-mono" font-size="11.5" font-weight="700" fill="#0f172a">INV</text>
+    <rect x="126" y="232" width="44" height="22" rx="6" fill="#38bdf8"/>
+    <text x="148" y="247" text-anchor="middle" class="font-mono" font-size="11.5" font-weight="700" fill="#0f172a">VIS</text>
+
+    <text x="98" y="298" text-anchor="middle" class="font-mono" font-size="13.5" fill="rgba(255,255,255,0.88)">vcc check</text>
+  </g>
+
+  <!-- Connector 2 -> 3 -->
+  <line x1="894" y1="510" x2="920" y2="510" stroke="#64748b" stroke-width="3" stroke-linecap="round" marker-end="url(#stageArrow)"/>
+
+  <!-- Stage 3: VccGraph IR -->
+  <g transform="translate(930, 344)" filter="url(#softShadow)">
+    <rect x="0" y="0" width="196" height="332" rx="20" fill="url(#stage3)"/>
+    <text x="98" y="34" text-anchor="middle" class="font-mono card-kicker">STAGE 03</text>
+    <text x="98" y="64" text-anchor="middle" class="font-sans card-title">VccGraph IR</text>
+
+    <!-- Visual: Graph + Query Primitives -->
+    <rect x="18" y="88" width="160" height="174" rx="14" fill="rgba(15,23,42,0.32)"/>
+    <!-- Mini node graph top half -->
+    <line x1="54" y1="120" x2="104" y2="120" stroke="#7dd3fc" stroke-width="2.5"/>
+    <line x1="104" y1="120" x2="144" y2="142" stroke="#7dd3fc" stroke-width="2.5"/>
+    <line x1="54" y1="154" x2="144" y2="142" stroke="#7dd3fc" stroke-width="2.5"/>
+    <circle cx="54" cy="120" r="10" fill="#38bdf8"/>
+    <circle cx="104" cy="120" r="10" fill="#60a5fa"/>
+    <circle cx="54" cy="154" r="10" fill="#38bdf8"/>
+    <circle cx="144" cy="142" r="11" fill="#4ade80"/>
+    <!-- Query labels bottom half -->
+    <line x1="30" y1="178" x2="166" y2="178" stroke="rgba(255,255,255,0.2)" stroke-width="1.5"/>
+    <text x="62" y="206" text-anchor="middle" class="font-mono" font-size="14" font-weight="700" fill="#ffffff">slice</text>
+    <text x="134" y="206" text-anchor="middle" class="font-mono" font-size="14" font-weight="600" fill="#bae6fd">plan</text>
+    <text x="62" y="236" text-anchor="middle" class="font-mono" font-size="14" font-weight="700" fill="#4ade80">fence</text>
+    <text x="134" y="236" text-anchor="middle" class="font-mono" font-size="14" font-weight="600" fill="#bae6fd">impact</text>
+
+    <text x="98" y="298" text-anchor="middle" class="font-mono" font-size="13.5" fill="rgba(255,255,255,0.88)">nodes &amp; edges</text>
+  </g>
+
+  <!-- Connector 3 -> 4 -->
+  <line x1="1130" y1="510" x2="1156" y2="510" stroke="#64748b" stroke-width="3" stroke-linecap="round" marker-end="url(#stageArrow)"/>
+
+  <!-- Stage 4: Build & Audit -->
+  <g transform="translate(1166, 344)" filter="url(#softShadow)">
+    <rect x="0" y="0" width="196" height="332" rx="20" fill="url(#stage4)"/>
+    <text x="98" y="34" text-anchor="middle" class="font-mono card-kicker">STAGE 04</text>
+    <text x="98" y="64" text-anchor="middle" class="font-sans card-title">Build &amp; Audit</text>
+
+    <!-- Visual: Scoped Agent + Verified Stamp -->
+    <rect x="18" y="88" width="160" height="174" rx="14" fill="rgba(15,23,42,0.28)"/>
+    <!-- Dashed writeFence frame -->
+    <rect x="34" y="104" width="128" height="92" rx="12" fill="#0f172a" stroke="#5eead4" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="M98 118 L106 142 L130 150 L106 158 L98 182 L90 158 L66 150 L90 142 Z" fill="#5eead4"/>
+    <!-- 1:1 verified badge -->
+    <rect x="34" y="212" width="128" height="32" rx="8" fill="#16a34a"/>
+    <text x="98" y="233" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#ffffff">✓ 1:1 [TC-xxx]</text>
+
+    <text x="98" y="298" text-anchor="middle" class="font-mono" font-size="13.5" fill="rgba(255,255,255,0.88)">vcc-build · audit</text>
+  </g>
+
+  <!-- Clean Main Flow Connector: Pipeline -> Right -->
+  <line x1="1400" y1="510" x2="1484" y2="510" stroke="#334155" stroke-width="3.5" stroke-linecap="round" marker-end="url(#flowArrow)"/>
+
+  <!-- ===================================================================== -->
+  <!-- RIGHT OUTPUT: VERIFIED TARGET CODE + 1:1 TESTS (PRESERVED)            -->
+  <!-- ===================================================================== -->
+  <g transform="translate(1504, 392)" filter="url(#softShadow)">
+    <rect x="26" y="-18" width="234" height="218" rx="18" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+    <rect x="0" y="12" width="246" height="224" rx="18" fill="#2d3540"/>
+    <circle cx="22" cy="34" r="6.5" fill="#ff5f57"/>
+    <circle cx="42" cy="34" r="6.5" fill="#ffbb2e"/>
+    <circle cx="62" cy="34" r="6.5" fill="#27c841"/>
+    <text x="228" y="39" text-anchor="end" class="font-mono" font-size="12.5" fill="#94a3b8">src/ + tests/</text>
+    <text x="20" y="74" class="font-mono" font-size="14" fill="#60a5fa">export function</text>
+    <text x="20" y="96" class="font-mono" font-size="14" fill="#e2e8f0">  run(...) { ... }</text>
+    <line x1="20" y1="116" x2="226" y2="116" stroke="#3e4756" stroke-width="1.5"/>
+    <text x="20" y="144" class="font-mono" font-size="14" fill="#4ade80">✔ [TC-01] passed</text>
+    <text x="20" y="168" class="font-mono" font-size="14" fill="#4ade80">✔ [TC-02] passed</text>
+    <text x="20" y="196" class="font-mono" font-size="13.5" fill="#38bdf8">audit: 0 diagnostics</text>
+  </g>
+  <text x="1632" y="676" text-anchor="middle" class="font-sans end-title">Target Code</text>
+  <text x="1632" y="708" text-anchor="middle" class="font-sans end-sub">TS, Python, Go, ... + Tests</text>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM ECOSYSTEM: SINGLE DOWNWARD ARROW + FRAMELESS TOOLING CALLOUT   -->
+  <!-- ===================================================================== -->
+  <line x1="910" y1="734" x2="910" y2="800" stroke="#334155" stroke-width="3.5" stroke-linecap="round" marker-end="url(#flowArrow)"/>
+
+  <!-- Clean frameless line-art + typography matching left/right labels -->
+  <g transform="translate(670, 824)">
+    <!-- Minimalist isometric layers icon -->
+    <g fill="none" stroke="#1e293b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="36,8 68,24 36,40 4,24"/>
+      <polyline points="4,40 36,56 68,40"/>
+      <polyline points="4,56 36,72 68,56"/>
+    </g>
+    <text x="92" y="38" class="font-sans" font-size="28" font-weight="700" fill="#181d29">Agent Skills &amp; Graph WebUI</text>
+    <text x="92" y="68" class="font-sans" font-size="18.5" fill="#536076">/vcc · /vcc-build · /vcc-log · vcc serve</text>
+  </g>
+</svg>

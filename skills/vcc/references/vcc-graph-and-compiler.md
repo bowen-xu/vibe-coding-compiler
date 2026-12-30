@@ -1,0 +1,113 @@
+# VCC Graph Representation & Compiler Architecture
+
+This document defines the **internal graph intermediate representation (`VccGraph`)**, its **interactive WebUI visualization model**, **how LLM coding agents leverage the graph**, and the **compiler architecture** for Vibe Coding Compiler (VCC).
+
+---
+
+## 1. Compiler Mission
+
+The VCC compiler sits between **GND (`.gnd.md`)** specifications and target source code to enforce three core capabilities:
+
+1. **Spec Compliance Gate (Reject-and-Revise Loop)**: Deterministically parse `.gnd.md` files using the formal Peggy PEG grammar (`grammar/gnd.peggy`) and validate them against [gnd-spec.md](gnd-spec.md). Whenever a specification violates syntax, grounding, visibility, or test-case conventions, reject it with structured, graph-located diagnostics so the LLM agent can fix it precisely.
+2. **Canonical Graph IR (`VccGraph`) + WebUI Visualization**: Compile the specification workspace into a typed directed graph (`VccGraph`) that can be serialized to JSON and explored visually in an interactive WebUI across abstraction levels.
+3. **Graph-Driven Agent Control**: Expose graph queries, context slicing, compilation planning, write-scope fencing, and post-generation code auditing as deterministic tools so LLM coding agents operate with surgical precision rather than ad-hoc repo guessing.
+
+---
+
+## 2. Internal Graph Representation (`VccGraph`)
+
+`VccGraph` captures the entire system using **4 node types** and **5 directed edge types**:
+
+### 2.1 Node Types
+
+| Node Type | Source | Key Properties |
+| --- | --- | --- |
+| `ModuleNode` | `kind: module` | `id`, `filePath`, `targetDir`, `responsibility`, `nonGoals`, `data[]`, `depends[]`, `limits`, `status` |
+| `AlgorithmNode` | `kind: algorithm` | `id`, `moduleId`, `filePath`, `targetFile`, `visibility` (`export` \| `internal`), `signature`, `steps`, `recursive`, `limits`, `metrics` (e.g., LOC), `status` |
+| `InvariantNode` | `[INV-xxx]` entries | `id`, `ownerId`, `statement`, `inheritedBy[]` |
+| `TestSuiteNode` / `TestCaseNode` | `## TestSuites` | `suiteName`, `targetTestFile`, `tcId`, `title`, `description`, `lastResult` (`passed` \| `failed` \| `missing` \| `skipped`) |
+
+### 2.2 Edge Types
+
+| Edge Type | Direction | Semantics |
+| --- | --- | --- |
+| `CONTAINS` | `Module -> Submodule` | Hierarchical architecture tree (drives collapsible compound views and invariant inheritance). |
+| `GROUNDS` | `Module -> Algorithm` | Connects a module to the concrete algorithms implementing it; carries `visibility: export \| internal`. |
+| `DEPENDS` | `Module -> Module` | Declared module dependency allowlist; statically checked to remain a DAG. |
+| `CALLS` | `Algorithm -> Algorithm` | Nested algorithm invocations extracted from `## Steps` links (and cross-checked against actual code imports to surface illegal violation edges). |
+| `VERIFIES` | `TestSuite / TestCase -> Algorithm / Module` | Links every specification test artifact to the node it verifies. |
+
+### 2.3 WebUI Visualization Model
+
+The WebUI renders `VccGraph` as a **zoomable compound graph** (nested containers rather than an unreadable flat hairball):
+
+- **Progressive Zoom**: Displays top-level modules cleanly by default (`depth = 2`). Clicking any module expands into its child modules, grounded `export`/`internal` algorithms, and nested call edges.
+- **Live Health Coloring**:
+  - **Green**: Spec valid, code isomorphic, all `[TC-xxx]` passed.
+  - **Amber**: Spec updated or code drifted (recompilation needed).
+  - **Red**: Spec/visibility/cycle error, failed or missing `[TC-xxx]`, or `maxLines` threshold exceeded (`SPLIT_REQUIRED`).
+- **Synchronized Inspector**: Selecting any node displays its `.gnd.md` source, full inherited invariant chain, linked `TestCases`, structured diagnostics, and target file mapping.
+
+---
+
+## 3. How LLM Agents Leverage `VccGraph`
+
+Without a structured graph, coding agents rely on `grep` and broad file reads—leading to lost context, architectural drift, duplicate utilities, and unintended edits. With `VccGraph` exposed via CLI/tools, agents operate with six deterministic capabilities:
+
+### 3.1 Progressive Map Navigation (Replacing Blind Repo Scanning)
+Before touching code, an agent queries the graph instead of trawling raw source files:
+- `graph.overview(depth=2)`: Reads L0–L1 modules and responsibilities to grasp the overall architecture in seconds.
+- `graph.search(query, kind, exportedOnly)`: Finds which module owns a responsibility and whether an `export` algorithm already exists for nested reuse—eliminating context amnesia and duplicated logic.
+
+### 3.2 Minimal Subgraph Context Slicing
+When compiling a specific `algorithm`, the agent does not manually assemble context. The graph engine extracts the exact minimal sufficient subgraph via `graph.slice(algorithmId)`:
+- Walks `CONTAINS` upward to the root to collect **all inherited `Invariants`**.
+- Walks `CALLS` outward by 1 hop to collect **only the `Signature` and relevant `Data` of called algorithms** (never leaking their internal implementations).
+- Includes the target algorithm's own `Steps` and full `TestSuites`.
+
+Regardless of whether the repository has 5,000 or 500,000 lines of code, each compilation turn sees only a few kilobytes of clean, zero-noise context.
+
+### 3.3 Topological Compilation Planning & Parallel Execution
+Using `DEPENDS` and `CALLS`, `graph.plan()` computes the topological compilation order for dirty nodes:
+- Compiles lower-level callee `algorithm`s first and verifies their `TestSuites` pass before compiling callers.
+- Independent algorithms on the same topological level can be compiled **in parallel** by separate subagents with zero merge conflicts.
+- If a callee's `Steps` change while its `Signature` remains intact, the planner prunes unaffected callers from unnecessary recompilation.
+
+### 3.4 Pre-Edit Blast-Radius Analysis
+Before modifying a module's `Data` contract or an `export` algorithm's `Signature`, the agent runs `graph.impact(nodeId)`:
+- Traverses `CALLS` and `DEPENDS` in reverse to enumerate every affected downstream algorithm and `[TC-xxx]` test case.
+- Ensures affected `.gnd.md` specs are updated together before code generation—eliminating "fix one thing, silently break three others."
+
+### 3.5 Graph-Located Diagnostics for the Reject-and-Revise Loop
+When an agent submits new or updated `.gnd.md` files, `vcc check --json` returns deterministic, graph-coordinate diagnostics rather than vague prose:
+- `ERR_ORPHAN_ALGORITHM`: Algorithm is not registered in its owning module's `Grounding` section.
+- `ERR_VISIBILITY_VIOLATION`: Algorithm `A` calls an `internal` algorithm in module `B` or a module outside `depends`.
+- `ERR_MODULE_CYCLE`: Reports the exact cycle chain (e.g., `M1 -> M2 -> M3 -> M1`).
+- `ERR_MISSING_TESTCASE` / `ERR_DUPLICATE_TESTCASE`: Missing mandatory `TestSuites` or duplicate `[TC-xxx]` IDs.
+
+With exact node IDs, file locations, and remediation hints, agents converge on valid specs within 1–2 turns without drifting.
+
+### 3.6 Write-Scope Fencing & Reverse Graph Alignment
+- **Compile-Time Write Fence**: Before code generation for an `algorithm`, the graph emits the strict writable path allowlist (`[alg.target, ...suites.map(s => s.target)]`). Any attempt by the coding agent to edit files outside this fence is rejected—physically preventing unsolicited "helpful refactoring."
+- **Post-Generation Reverse Projection**: The compiler parses generated source imports, line counts, and test file `[TC-xxx]` markers, projecting them back onto `VccGraph`:
+  - Undeclared cross-module imports -> flagged as red violation edges and rejected.
+  - Missing, skipped, or failing `[TC-xxx]` -> rejected until fixed.
+  - File length exceeding `limits.maxLines` -> triggers `SPLIT_REQUIRED`, prompting the human and agent to decompose the node on the graph before recompiling.
+- **Bubble-Up Proposals**: If target implementation reveals a genuine flaw in an ancestor module's contract or dependency allowlist, the agent must not secretly alter upper `.gnd.md` files; it emits a structured **Bubble-Up Proposal** for human approval.
+
+---
+
+## 4. Planned Compiler Package Architecture
+
+The repository is structured as a modular TypeScript monorepo (`pnpm` workspace) with strict unidirectional dependencies:
+
+1. **`packages/core`** (pure deterministic engine; zero UI and zero LLM runtime dependencies):
+   - `parser`: Parses `.gnd.md` frontmatter and Markdown AST into typed spec records.
+   - `graph`: Builds and serializes `VccGraph` (nodes, edges, inherited invariants, content hashes).
+   - `checker`: Runs all syntax, grounding, DAG, visibility, and `TestSuites` checks; produces structured diagnostics.
+   - `query`: Implements `overview`, `search`, `slice`, `impact`, and topological `plan`.
+   - `code-audit`: Audits generated target code (imports vs. graph edges, `maxLines` bloat check, 1:1 `[TC-xxx]` presence and pass verification, drift detection).
+2. **`packages/cli`**:
+   - Human- and agent-friendly CLI (`vcc check --json`, `vcc graph`, `vcc overview`, `vcc search`, `vcc slice <id>`, `vcc impact <id>`, `vcc plan`, `vcc serve`), ready to be wrapped as an MCP server.
+3. **`apps/web`**:
+   - Interactive WebUI served by `vcc serve`, watching `.gnd.md` changes in real time and rendering the zoomable compound `VccGraph` alongside a synchronized spec/diagnostics inspector.
