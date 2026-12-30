@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.2.5] - 2026-12-31
+
+### Added
+- **Optional `## Reference Implementation` Section Across All GND Node Kinds**:
+  - Added `ReferenceImplementationSection` (also accepting `## Reference Implementations`, `## References`, `## Reference`) to `grammar/gnd.peggy` and extracted `language` + `code` from `FencedCodeBlock`.
+  - Parsed reference links (Markdown links and bare `http(s)://` URLs) and multi-language fenced code snippets (` ```<language> `) onto `module`, `data-structure`, and `algorithm` nodes, `vcc slice`, `vcc search`, non-breaking `vcc diff`, and the WebUI Inspector panel without triggering `WARN_LANGUAGE_LEAKAGE` or `WARN_UNKNOWN_TYPE`.
+- **Default Patch Bump in `vcc-release`**: Updated `.agents/skills/vcc-release/SKILL.md` so invoking `/vcc-release` without an explicit version automatically increments the patch version (`X.Y.(Z+1)`) from `version.json`.
+
+---
+
 ## [0.2.4] - 2026-12-31
 
 ### Added
