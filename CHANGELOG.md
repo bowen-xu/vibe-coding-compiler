@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.2.4] - 2026-12-31
+
+### Added
+- **Optional `## Notes` (or `## Note`) Section Across All GND Node Kinds**:
+  - Added a formal `NotesSection` rule in `grammar/gnd.peggy` and first-class `notes` fields on `module`, `data-structure`, and `algorithm` specs, graph nodes, and `vcc slice` outputs for freeform rationale, trade-offs, references, or extra remarks.
+  - Indexed `notes` in `vcc search`, tracked non-breaking `notes` updates in `vcc diff`, rendered `Notes` in the WebUI Inspector panel, and kept `## Notes` free from `WARN_LANGUAGE_LEAKAGE` and `WARN_UNKNOWN_TYPE` lints.
+- **Single-Source-of-Truth `version.json`**: Added root `version.json` (`vccVersion`, `gndSpecVersion`, `repository`) as the canonical release manifest.
+
+### Changed
+- **Automated Version Sync & Zero-Touch Markdown Releases**: Updated `scripts/build.ts` to sync `package.json`, `src/core/version.ts`, `dist/`, and `skills/vcc/scripts/version.json` directly from root `version.json`, removed hardcoded version numbers from `README.md` and `skills/*/SKILL.md` (linking to `version.json` instead), and simplified `.agents/skills/vcc-release/SKILL.md` accordingly.
+
+---
+
 ## [0.2.3] - 2026-12-31
 
 ### Added
