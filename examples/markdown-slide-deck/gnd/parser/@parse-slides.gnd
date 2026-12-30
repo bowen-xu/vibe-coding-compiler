@@ -24,6 +24,6 @@ limits:
 
 ## TestSuites
 
-### Suite: `parser` -> `tests/parse-slides.test.ts`
+### Suite: `parser` -> `tests/parse-slides`
 - `[TC-SLD-01]` Multi-slide parsing: Splits 2 slides on `---` and extracts `#` title, `##` subtitle, `- ` bullets, and paragraphs.
 - `[TC-SLD-02]` Fallback title and blank slides: Ignores empty chunks and assigns `"Untitled Slide"` when `#` heading is omitted.

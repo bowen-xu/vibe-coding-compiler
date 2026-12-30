@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   compileWorkspace,
   computeCompilationPlan,
   computeImpact,
+  diffGraphs,
+  findSymbolReferences,
+  formatWorkspaceSpecs,
   getOverview,
   getVccVersionInfo,
   getWriteFence,
+  loadBaselineGraph,
+  renameWorkspaceNode,
   searchGraph,
   sliceAlgorithmContext,
 } from './core/index.mjs';
-                                                                
+                                                                                 
 import { startWebServer } from './web/server.mjs';
 
                       
@@ -20,6 +25,17 @@ import { startWebServer } from './web/server.mjs';
                         
                                           
  
+
+const VALUE_FLAGS = new Set([
+  'depth',
+  'kind',
+  'port',
+  'host',
+  'dir',
+  'root',
+  'base',
+  'test-results',
+]);
 
 function parseArgs(argv          )             {
   const command = argv[0] ?? 'help';
@@ -35,7 +51,7 @@ function parseArgs(argv          )             {
       } else {
         const key = token.slice(2);
         const next = argv[i + 1];
-        if (next && !next.startsWith('--') && ['depth', 'kind', 'port', 'host', 'dir', 'test-results'].includes(key)) {
+        if (next && !next.startsWith('--') && VALUE_FLAGS.has(key)) {
           flags[key] = next;
           i += 1;
         } else {
@@ -48,6 +64,14 @@ function parseArgs(argv          )             {
   }
 
   return { command, positionals, flags };
+}
+
+function isExistingDirectory(candidate        )          {
+  try {
+    return existsSync(candidate) && statSync(candidate).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 function formatDiagnostics(diagnostics              )         {
@@ -78,22 +102,75 @@ function formatOverviewTree(nodes                , indent = 0)         {
   return lines.join('\n');
 }
 
+function formatGraphDiff(diff                 )         {
+  if (!diff.hasChanges) {
+    return `No semantic architecture changes compared to ${diff.baseLabel}.`;
+  }
+  const lines           = [
+    `Semantic Architecture Diff vs ${diff.baseLabel}${diff.hasBreakingChanges ? ' [BREAKING]' : ''}:`,
+  ];
+
+  for (const m of diff.modules.added) lines.push(`  + module    ${m.id} (${m.file})`);
+  for (const m of diff.modules.removed) lines.push(`  - module    ${m.id} (${m.file}) [BREAKING]`);
+  for (const m of diff.modules.renamed) lines.push(`  ~ module    ${m.fromId} -> ${m.toId} (${m.fromFile} -> ${m.toFile})`);
+  for (const m of diff.modules.modified) {
+    lines.push(`  * module    ${m.id}: ${m.changes.join(', ')}`);
+  }
+
+  for (const a of diff.algorithms.added) lines.push(`  + algorithm ${a.id} [${a.visibility}] (${a.file})`);
+  for (const a of diff.algorithms.removed) {
+    lines.push(`  - algorithm ${a.id} [${a.visibility}] (${a.file})${a.visibility === 'export' ? ' [BREAKING]' : ''}`);
+  }
+  for (const a of diff.algorithms.renamed) lines.push(`  ~ algorithm ${a.fromId} -> ${a.toId} (${a.fromFile} -> ${a.toFile})`);
+  for (const a of diff.algorithms.modified) {
+    lines.push(`  * algorithm ${a.id} [${a.visibility}]: ${a.changes.join(', ')}${a.breaking ? ' [BREAKING]' : ''}`);
+  }
+
+  for (const inv of diff.invariants.added) lines.push(`  + invariant [${inv.id}] (${inv.ownerId}): ${inv.statement}`);
+  for (const inv of diff.invariants.removed) lines.push(`  - invariant [${inv.id}] (${inv.ownerId}): ${inv.statement} [BREAKING]`);
+  for (const inv of diff.invariants.modified) lines.push(`  * invariant [${inv.id}] (${inv.ownerId})`);
+
+  return lines.join('\n');
+}
+
+function reportMissingNodeWithDirHint(
+  command        ,
+  nodeLabel        ,
+  rawId        ,
+  secondPositional         ,
+)       {
+  if (isExistingDirectory(rawId)) {
+    const suggestedId = secondPositional ?? `<${nodeLabel}>`;
+    console.error(`Error: "${rawId}" is a directory, not a ${nodeLabel}. Did you swap the arguments?`);
+    console.error(
+      `Hint: Use "vcc ${command} ${suggestedId} ${rawId}" or "vcc ${command} --root ${rawId} ${suggestedId}".`,
+    );
+    return;
+  }
+  console.error(`${nodeLabel === 'algorithm-id' ? 'Algorithm' : 'Node'} "${rawId}" not found.`);
+}
+
 function printHelp()       {
   console.log(`VCC — Vibe Coding Compiler CLI (v0.1)
 
 Usage:
-  vcc check [dir] [--json]                         Validate .gnd.md specs and graph rules
-  vcc audit [dir] [--test-results file] [--json]   Validate specs + audit target code & 1:1 tests
-  vcc graph [dir] [--audit]                        Emit canonical VccGraph JSON
-  vcc overview [dir] [--depth N] [--json]          Progressive module hierarchy overview
-  vcc search [query] [--dir dir] [--kind K] [--exported] [--json]
-                                                   Search modules, algorithms, invariants, testcases
-  vcc slice <algorithm-id> [dir] [--json]          Extract minimal context slice & write fence
-  vcc impact <node-id> [dir] [--json]              Compute downstream blast radius
-  vcc plan [dir] [--json]                          Compute topological compilation levels
-  vcc fence <algorithm-id> [dir] [--json]          Output writable file allowlist for an algorithm
-  vcc serve [dir] [--port 4173] [--audit]          Launch interactive WebUI graph visualizer
-  vcc version [--json]                             Print VCC compiler and GND spec version`);
+  vcc check [root] [--root dir] [--json]                         Validate .gnd specs and graph rules
+  vcc audit [root] [--root dir] [--test-results file] [--json]   Validate specs + audit target code & 1:1 tests
+  vcc graph [root] [--root dir] [--audit]                        Emit canonical VccGraph JSON
+  vcc overview [root] [--root dir] [--depth N] [--json]          Progressive module hierarchy overview
+  vcc search [query] [--root dir] [--kind K] [--exported] [--json]
+                                                                 Search modules, algorithms, invariants, testcases
+  vcc slice <algorithm-id> [root] [--root dir] [--json]          Extract minimal context slice & write fence
+  vcc impact <node-id> [root] [--root dir] [--json]              Compute downstream blast radius
+  vcc plan [root] [--root dir] [--json]                          Compute topological compilation levels
+  vcc fence <algorithm-id> [root] [--root dir] [--json]          Output writable file allowlist for an algorithm
+  vcc diff [root] [--root dir] [--base ref|graph.json] [--json]  Semantic architecture diff vs Git ref or baseline JSON
+  vcc refs <symbol> [root] [--root dir] [--json]                 Find definitions & references (node, invariant, or type)
+  vcc rename <old-id> <new-id> [root] [--root dir] [--dry-run] [--json]
+                                                                 Atomically rename module/algorithm and update all links
+  vcc fmt [root] [--root dir] [--check] [--json]                 Format .gnd files canonically
+  vcc serve [root] [--root dir] [--port 4173] [--audit]          Launch interactive WebUI graph visualizer
+  vcc version [--json]                                           Print VCC compiler and GND spec version`);
 }
 
 export async function runCli(argv          )                  {
@@ -115,8 +192,15 @@ export async function runCli(argv          )                  {
     return 0;
   }
 
-  const resolveDir = (fallbackPosIndex        )         =>
-    resolve(typeof flags.dir === 'string' ? flags.dir : positionals[fallbackPosIndex] ?? process.cwd());
+  const resolveDir = (fallbackPosIndex        )         => {
+    const explicit =
+      typeof flags.root === 'string'
+        ? flags.root
+        : typeof flags.dir === 'string'
+          ? flags.dir
+          : undefined;
+    return resolve(explicit ?? positionals[fallbackPosIndex] ?? process.cwd());
+  };
 
   if (command === 'check') {
     const dir = resolveDir(0);
@@ -224,14 +308,14 @@ export async function runCli(argv          )                  {
   if (command === 'slice') {
     const algId = positionals[0];
     if (!algId) {
-      console.error('Usage: vcc slice <algorithm-id> [dir] [--json]');
+      console.error('Usage: vcc slice <algorithm-id> [root] [--root dir] [--json]');
       return 2;
     }
     const dir = resolveDir(1);
     const result = compileWorkspace(dir);
     const slice = sliceAlgorithmContext(result.graph, algId);
     if (!slice) {
-      console.error(`Algorithm "${algId}" not found.`);
+      reportMissingNodeWithDirHint('slice', 'algorithm-id', algId, positionals[1]);
       return 1;
     }
     console.log(JSON.stringify(slice, null, 2));
@@ -241,14 +325,14 @@ export async function runCli(argv          )                  {
   if (command === 'fence') {
     const algId = positionals[0];
     if (!algId) {
-      console.error('Usage: vcc fence <algorithm-id> [dir] [--json]');
+      console.error('Usage: vcc fence <algorithm-id> [root] [--root dir] [--json]');
       return 2;
     }
     const dir = resolveDir(1);
     const result = compileWorkspace(dir);
     const fence = getWriteFence(result.graph, algId);
     if (!fence) {
-      console.error(`Algorithm "${algId}" not found.`);
+      reportMissingNodeWithDirHint('fence', 'algorithm-id', algId, positionals[1]);
       return 1;
     }
     if (asJson) {
@@ -262,14 +346,14 @@ export async function runCli(argv          )                  {
   if (command === 'impact') {
     const nodeId = positionals[0];
     if (!nodeId) {
-      console.error('Usage: vcc impact <node-id> [dir] [--json]');
+      console.error('Usage: vcc impact <node-id> [root] [--root dir] [--json]');
       return 2;
     }
     const dir = resolveDir(1);
     const result = compileWorkspace(dir);
     const impact = computeImpact(result.graph, nodeId);
     if (!impact) {
-      console.error(`Node "${nodeId}" not found.`);
+      reportMissingNodeWithDirHint('impact', 'node-id', nodeId, positionals[1]);
       return 1;
     }
     console.log(JSON.stringify(impact, null, 2));
@@ -293,6 +377,93 @@ export async function runCli(argv          )                  {
       }
     }
     return plan.hasCycle ? 1 : 0;
+  }
+
+  if (command === 'diff') {
+    const dir = resolveDir(0);
+    const baseSpec = typeof flags.base === 'string' ? flags.base : 'HEAD';
+    try {
+      const baseline = loadBaselineGraph(dir, baseSpec);
+      const current = compileWorkspace(dir);
+      const report = diffGraphs(baseline.graph, current.graph, baseline.label);
+      if (asJson) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(formatGraphDiff(report));
+      }
+      return 0;
+    } catch (err         ) {
+      console.error(`Failed to compute diff against "${baseSpec}": ${err instanceof Error ? err.message : String(err)}`);
+      return 1;
+    }
+  }
+
+  if (command === 'refs') {
+    const symbol = positionals[0];
+    if (!symbol) {
+      console.error('Usage: vcc refs <symbol> [root] [--root dir] [--json]');
+      return 2;
+    }
+    const dir = resolveDir(1);
+    const result = compileWorkspace(dir);
+    const report = findSymbolReferences(result.graph, symbol);
+    if (report.definitions.length === 0 && report.references.length === 0 && isExistingDirectory(symbol)) {
+      reportMissingNodeWithDirHint('refs', 'symbol', symbol, positionals[1]);
+      return 1;
+    }
+    if (asJson) {
+      console.log(JSON.stringify(report, null, 2));
+    } else if (report.definitions.length === 0 && report.references.length === 0) {
+      console.log(`No definitions or references found for "${symbol}".`);
+    } else {
+      for (const def of report.definitions) {
+        const vis = def.visibility ? ` [${def.visibility}]` : '';
+        console.log(`DEF ${def.kind.toUpperCase()} ${def.id}${vis} (${def.file}:${def.line}) — ${def.summary}`);
+      }
+      for (const ref of report.references) {
+        const loc = ref.line ? `${ref.file}:${ref.line}` : ref.file;
+        console.log(`REF ${ref.kind} ${ref.fromId} (${loc}) — ${ref.detail}`);
+      }
+    }
+    return 0;
+  }
+
+  if (command === 'rename') {
+    const oldId = positionals[0];
+    const newId = positionals[1];
+    if (!oldId || !newId) {
+      console.error('Usage: vcc rename <old-id> <new-id> [root] [--root dir] [--dry-run] [--json]');
+      return 2;
+    }
+    const dir = resolveDir(2);
+    const report = renameWorkspaceNode(dir, oldId, newId, { dryRun: flags['dry-run'] === true });
+    if (asJson) {
+      console.log(JSON.stringify(report, null, 2));
+    } else if (!report.ok) {
+      console.error(formatDiagnostics(report.diagnostics));
+    } else {
+      const prefix = report.dryRun ? '[DRY-RUN] ' : '';
+      console.log(`${prefix}Renamed ${report.nodeKind} "${report.oldId}" -> "${report.newId}" (${report.actions.length} actions):`);
+      for (const act of report.actions) {
+        console.log(`  - ${act.kind}: ${act.from}${act.to ? ` -> ${act.to}` : ''} (${act.description})`);
+      }
+    }
+    return report.ok ? 0 : 1;
+  }
+
+  if (command === 'fmt') {
+    const dir = resolveDir(0);
+    const report = formatWorkspaceSpecs(dir, { checkOnly: flags.check === true });
+    if (asJson) {
+      console.log(JSON.stringify(report, null, 2));
+    } else if (report.changedFiles.length === 0) {
+      console.log(`OK: ${report.checkedFiles} .gnd files already formatted.`);
+    } else if (report.checkOnly) {
+      console.log(`Needs formatting (${report.changedFiles.length} files):\n${report.changedFiles.map((f) => `  - ${f}`).join('\n')}`);
+    } else {
+      console.log(`Formatted ${report.changedFiles.length} of ${report.checkedFiles} .gnd files:\n${report.changedFiles.map((f) => `  - ${f}`).join('\n')}`);
+    }
+    return report.ok ? 0 : 1;
   }
 
   if (command === 'serve') {

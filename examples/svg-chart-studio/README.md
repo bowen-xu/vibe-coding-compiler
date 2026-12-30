@@ -10,7 +10,7 @@ TypeScript parses and cleans raw CSV metrics (dropping headers and malformed row
 
 ## Architecture at a Glance
 
-- `gnd/arch.gnd.md` (`language: typescript`) — Sets workspace default language and enforces `[INV-CHART-01]` (immutability) and `[INV-CHART-02]` (no `NaN`/`Infinity` coordinates).
+- `gnd/arch.gnd` (`language: typescript`) — Sets workspace default language and enforces `[INV-CHART-01]` (immutability) and `[INV-CHART-02]` (no `NaN`/`Infinity` coordinates).
 - `gnd/ingest` (inherits `typescript`) — Parses `label,value` CSV rows into finite `DataPoint[]`.
 - `gnd/chart` (overrides `language: python`) — Computes summary KPIs and renders a 760×380 vector SVG combining rounded gradient bars, a trend polyline, and a dashed mean reference line.
 

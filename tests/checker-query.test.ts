@@ -95,7 +95,7 @@ test('checker rejects cycles, orphan algorithms, dependency & visibility violati
 
     // Module A depends on B; Module B depends on A (cycle)
     writeFileSync(
-      join(dir, 'a', 'module.gnd.md'),
+      join(dir, 'a', 'module.gnd'),
       `---
 kind: module
 id: mod/a
@@ -107,12 +107,12 @@ depends:
 Module A.
 ## Grounding
 - Algorithms:
-  - \`export\` [a1](./@a1.gnd.md): Calls private alg in B.
+  - \`export\` [a1](./@a1.gnd): Calls private alg in B.
 `,
     );
 
     writeFileSync(
-      join(dir, 'a', '@a1.gnd.md'),
+      join(dir, 'a', '@a1.gnd'),
       `---
 kind: algorithm
 id: mod/a/a1
@@ -123,7 +123,7 @@ target: src/a/a1.ts
 - Input: x
 - Output: y
 ## Steps
-1. Call [b-secret](../b/@secret.gnd.md).
+1. Call [b-secret](../b/@secret.gnd).
 ## TestSuites
 ### Suite: \`s\` -> \`tests/a1.test.ts\`
 - \`[TC-A1]\` Test: x -> y
@@ -131,7 +131,7 @@ target: src/a/a1.ts
     );
 
     writeFileSync(
-      join(dir, 'b', 'module.gnd.md'),
+      join(dir, 'b', 'module.gnd'),
       `---
 kind: module
 id: mod/b
@@ -143,12 +143,12 @@ depends:
 Module B.
 ## Grounding
 - Algorithms:
-  - \`internal\` [secret](./@secret.gnd.md): Private helper.
+  - \`internal\` [secret](./@secret.gnd): Private helper.
 `,
     );
 
     writeFileSync(
-      join(dir, 'b', '@secret.gnd.md'),
+      join(dir, 'b', '@secret.gnd'),
       `---
 kind: algorithm
 id: mod/b/secret
@@ -168,7 +168,7 @@ target: src/b/secret.ts
 
     // Orphan algorithm not registered in mod/b
     writeFileSync(
-      join(dir, 'b', '@orphan.gnd.md'),
+      join(dir, 'b', '@orphan.gnd'),
       `---
 kind: algorithm
 id: mod/b/orphan
@@ -198,7 +198,7 @@ target: src/b/orphan.ts
   }
 });
 
-test('enforces arch.gnd.md root, required default language, and supports language inheritance + overrides', () => {
+test('enforces arch.gnd root, required default language, and supports language inheritance + overrides', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vcc-arch-lang-'));
   try {
     mkdirSync(join(dir, 'py-sub'), { recursive: true });
@@ -206,7 +206,7 @@ test('enforces arch.gnd.md root, required default language, and supports languag
 
     // 1. Without arch.gnd.md -> ERR_MISSING_ARCH_ROOT
     writeFileSync(
-      join(dir, 'ts-sub', 'module.gnd.md'),
+      join(dir, 'ts-sub', 'module.gnd'),
       `---
 kind: module
 id: proj/ts-sub
@@ -216,11 +216,11 @@ target: src/ts/
 TS module.
 ## Grounding
 - Algorithms:
-  - \`export\` [a](./@a.gnd.md): Default inherited language.
+  - \`export\` [a](./@a.gnd): Default inherited language.
 `,
     );
     writeFileSync(
-      join(dir, 'ts-sub', '@a.gnd.md'),
+      join(dir, 'ts-sub', '@a.gnd'),
       `---
 kind: algorithm
 id: proj/ts-sub/a
@@ -244,7 +244,7 @@ target: src/ts/a.ts
 
     // 2. arch.gnd.md missing language -> ERR_MISSING_ARCH_LANGUAGE
     writeFileSync(
-      join(dir, 'arch.gnd.md'),
+      join(dir, 'arch.gnd'),
       `---
 kind: module
 id: proj
@@ -254,7 +254,7 @@ target: src/
 Root.
 ## Grounding
 - Submodules:
-  - [ts-sub](./ts-sub/module.gnd.md): TS.
+  - [ts-sub](./ts-sub/module.gnd): TS.
 `,
     );
     const noLangRes = compileWorkspace(dir);
@@ -263,7 +263,7 @@ Root.
 
     // 3. Valid arch.gnd.md with language: typescript + submodule override python + algorithm override rust
     writeFileSync(
-      join(dir, 'arch.gnd.md'),
+      join(dir, 'arch.gnd'),
       `---
 kind: module
 id: proj
@@ -274,12 +274,12 @@ language: typescript
 Root.
 ## Grounding
 - Submodules:
-  - [ts-sub](./ts-sub/module.gnd.md): TS.
-  - [py-sub](./py-sub/module.gnd.md): Python override.
+  - [ts-sub](./ts-sub/module.gnd): TS.
+  - [py-sub](./py-sub/module.gnd): Python override.
 `,
     );
     writeFileSync(
-      join(dir, 'py-sub', 'module.gnd.md'),
+      join(dir, 'py-sub', 'module.gnd'),
       `---
 kind: module
 id: proj/py-sub
@@ -290,12 +290,12 @@ language: python
 Python ML submodule.
 ## Grounding
 - Algorithms:
-  - \`export\` [infer](./@infer.gnd.md): Inherits python.
-  - \`export\` [fast-kernel](./@fast-kernel.gnd.md): Overrides to rust.
+  - \`export\` [infer](./@infer.gnd): Inherits python.
+  - \`export\` [fast-kernel](./@fast-kernel.gnd): Overrides to rust.
 `,
     );
     writeFileSync(
-      join(dir, 'py-sub', '@infer.gnd.md'),
+      join(dir, 'py-sub', '@infer.gnd'),
       `---
 kind: algorithm
 id: proj/py-sub/infer
@@ -313,7 +313,7 @@ target: src/py/infer.py
 `,
     );
     writeFileSync(
-      join(dir, 'py-sub', '@fast-kernel.gnd.md'),
+      join(dir, 'py-sub', '@fast-kernel.gnd'),
       `---
 kind: algorithm
 id: proj/py-sub/fast-kernel
@@ -364,7 +364,7 @@ test('resolves extension-free logical target paths by effective language and war
   try {
     mkdirSync(join(dir, 'py'), { recursive: true });
     writeFileSync(
-      join(dir, 'arch.gnd.md'),
+      join(dir, 'arch.gnd'),
       `---
 kind: module
 id: demo
@@ -375,13 +375,13 @@ language: typescript
 Root.
 ## Grounding
 - Submodules:
-  - [py](./py/module.gnd.md): Python submodule.
+  - [py](./py/module.gnd): Python submodule.
 - Algorithms:
-  - \`export\` [clean-run](./@clean-run.gnd.md): Pure pseudo-code algorithm.
+  - \`export\` [clean-run](./@clean-run.gnd): Pure pseudo-code algorithm.
 `,
     );
     writeFileSync(
-      join(dir, '@clean-run.gnd.md'),
+      join(dir, '@clean-run.gnd'),
       `---
 kind: algorithm
 id: demo/clean-run
@@ -394,12 +394,12 @@ target: src/clean-run
 ## Steps
 1. Filter finite numbers and sum them.
 ## TestSuites
-### Suite: \`basic\` -> \`tests/clean-run.test.ts\`
+### Suite: \`basic\` -> \`tests/clean-run\`
 - \`[TC-1]\` Sums numbers: valid list -> sum.
 `,
     );
     writeFileSync(
-      join(dir, 'py', 'module.gnd.md'),
+      join(dir, 'py', 'module.gnd'),
       `---
 kind: module
 id: demo/py
@@ -412,11 +412,11 @@ Python stats.
 - \`export\` \`BadType\`: \`dict[str, float]\` and \`boolean[][]\`.
 ## Grounding
 - Algorithms:
-  - \`export\` [leaky-fn](./@leaky-fn.gnd.md): Leaks target APIs.
+  - \`export\` [leaky-fn](./@leaky-fn.gnd): Leaks target APIs.
 `,
     );
     writeFileSync(
-      join(dir, 'py', '@leaky-fn.gnd.md'),
+      join(dir, 'py', '@leaky-fn.gnd'),
       `---
 kind: algorithm
 id: demo/py/leaky-fn
@@ -427,7 +427,7 @@ target: src/py/leaky-fn
 - Input: \`xs: list[float]\`
 - Output: \`Promise<Number>\`
 ## Steps
-1. Check \`Number.isFinite(x)\` and \`x === 1\`.
+1. Check \`Number.isFinite(x)\`, \`await run()\`, \`AbortSignal\`, and \`x === 1\`.
 ## TestSuites
 ### Suite: \`basic\` -> \`tests/test_leaky.py\`
 - \`[TC-2]\` Runs: xs -> result.
@@ -436,16 +436,20 @@ target: src/py/leaky-fn
 
     const res = compileWorkspace(dir);
     assert.equal(res.ok, true);
-    // Extension-free logical target paths resolved cleanly per effective language
+    // Extension-free logical target & suite paths resolved cleanly per effective language
     assert.equal(res.graph.algorithms['demo/clean-run']?.target, 'src/clean-run.ts');
+    assert.equal(res.graph.testSuites['demo/clean-run::suite:basic']?.target, 'tests/clean-run.test.ts');
     assert.equal(res.graph.algorithms['demo/py/leaky-fn']?.target, 'src/py/leaky_fn.py');
 
-    // Clean node has zero warnings; leaky node triggers WARN_LANGUAGE_LEAKAGE
+    // Clean node has zero warnings; leaky node triggers WARN_LANGUAGE_LEAKAGE (including await, AbortSignal, and hardcoded .py suite)
     const cleanWarnings = res.diagnostics.filter((d) => d.nodeId === 'demo/clean-run');
     assert.equal(cleanWarnings.length, 0);
 
     const leakyWarnings = res.diagnostics.filter((d) => d.code === 'WARN_LANGUAGE_LEAKAGE');
-    assert.ok(leakyWarnings.length >= 4, `expected leakage warnings, got ${JSON.stringify(leakyWarnings)}`);
+    assert.ok(leakyWarnings.length >= 7, `expected leakage warnings, got ${JSON.stringify(leakyWarnings)}`);
+    assert.ok(leakyWarnings.some((d) => d.message.includes('await')));
+    assert.ok(leakyWarnings.some((d) => d.message.includes('AbortSignal')));
+    assert.ok(leakyWarnings.some((d) => d.message.includes('tests/test_leaky.py')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -455,7 +459,7 @@ test('enforces "@" filename prefix on all algorithm specification files', () => 
   const dir = mkdtempSync(join(tmpdir(), 'vcc-alg-prefix-'));
   try {
     writeFileSync(
-      join(dir, 'arch.gnd.md'),
+      join(dir, 'arch.gnd'),
       `---
 kind: module
 id: demo
@@ -466,12 +470,12 @@ language: typescript
 Root.
 ## Grounding
 - Algorithms:
-  - \`export\` [bad-name](./bad-name.gnd.md): Missing @ prefix.
-  - \`export\` [good-name](./@good-name.gnd.md): Valid @ prefix.
+  - \`export\` [bad-name](./bad-name.gnd): Missing @ prefix.
+  - \`export\` [good-name](./@good-name.gnd): Valid @ prefix.
 `,
     );
     writeFileSync(
-      join(dir, 'bad-name.gnd.md'),
+      join(dir, 'bad-name.gnd'),
       `---
 kind: algorithm
 id: demo/bad-name
@@ -484,12 +488,12 @@ target: src/bad-name
 ## Steps
 1. Return \`x\`.
 ## TestSuites
-### Suite: \`basic\` -> \`tests/bad-name.test.ts\`
+### Suite: \`basic\` -> \`tests/bad-name\`
 - \`[TC-BAD-01]\` Returns x: x -> x
 `,
     );
     writeFileSync(
-      join(dir, '@good-name.gnd.md'),
+      join(dir, '@good-name.gnd'),
       `---
 kind: algorithm
 id: demo/good-name
@@ -502,7 +506,7 @@ target: src/good-name
 ## Steps
 1. Return \`x\`.
 ## TestSuites
-### Suite: \`basic\` -> \`tests/good-name.test.ts\`
+### Suite: \`basic\` -> \`tests/good-name\`
 - \`[TC-GOOD-01]\` Returns x: x -> x
 `,
     );
@@ -512,7 +516,118 @@ target: src/good-name
     const filenameErrors = res.diagnostics.filter((d) => d.code === 'ERR_ALGORITHM_FILENAME');
     assert.equal(filenameErrors.length, 1);
     assert.equal(filenameErrors[0]?.nodeId, 'demo/bad-name');
-    assert.ok(filenameErrors[0]?.message.includes('@bad-name.gnd.md'));
+    assert.ok(filenameErrors[0]?.message.includes('@bad-name.gnd'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('detects undeclared, internal, and inverted cross-module type references in ## Data and ## Signature', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vcc-type-refs-'));
+  try {
+    mkdirSync(join(dir, 'proto'), { recursive: true });
+    mkdirSync(join(dir, 'providers'), { recursive: true });
+
+    writeFileSync(
+      join(dir, 'arch.gnd'),
+      `---
+kind: module
+id: app
+target: src/
+language: typescript
+---
+## Responsibility
+Root.
+## Grounding
+- Submodules:
+  - [proto](./proto/module.gnd): Leaf protocol module.
+  - [providers](./providers/module.gnd): Provider implementations.
+`,
+    );
+
+    // proto has NO depends, yet references HttpSpec declared downstream in providers!
+    writeFileSync(
+      join(dir, 'proto', 'module.gnd'),
+      `---
+kind: module
+id: app/proto
+target: src/proto/
+---
+## Responsibility
+Zero-dependency protocol layer.
+## Data
+- \`export\` \`HttpFetchPort\`: Sends \`HttpSpec\` and returns \`UnknownPayload\`.
+- \`internal\` \`SecretToken\`: Internal-only token structure.
+## Grounding
+- Algorithms:
+  - \`export\` [check](./@check.gnd): Validates request.
+`,
+    );
+
+    writeFileSync(
+      join(dir, 'proto', '@check.gnd'),
+      `---
+kind: algorithm
+id: app/proto/check
+module: app/proto
+target: src/proto/check
+---
+## Signature
+- Input: \`port: HttpFetchPort\`, \`signal: CancelSignal\`
+- Output: \`Bool\`
+## Steps
+1. Return true.
+## TestSuites
+### Suite: \`basic\` -> \`tests/check\`
+- \`[TC-P1]\` Checks: port -> true
+`,
+    );
+
+    writeFileSync(
+      join(dir, 'providers', 'module.gnd'),
+      `---
+kind: module
+id: app/providers
+target: src/providers/
+depends:
+  - app/proto
+---
+## Responsibility
+Providers depending on proto.
+## Data
+- \`export\` \`HttpSpec\`: Outbound HTTP spec.
+## Grounding
+- Algorithms:
+  - \`export\` [fetch](./@fetch.gnd): Runs HTTP fetch.
+`,
+    );
+
+    // providers depends on proto, so HttpFetchPort is valid, but SecretToken is internal -> ERR_TYPE_VISIBILITY_VIOLATION
+    writeFileSync(
+      join(dir, 'providers', '@fetch.gnd'),
+      `---
+kind: algorithm
+id: app/providers/fetch
+module: app/providers
+target: src/providers/fetch
+---
+## Signature
+- Input: \`spec: HttpSpec\`, \`port: HttpFetchPort\`, \`tok: SecretToken\`
+- Output: \`Void\`
+## Steps
+1. Execute fetch.
+## TestSuites
+### Suite: \`basic\` -> \`tests/fetch\`
+- \`[TC-F1]\` Fetches: spec -> void
+`,
+    );
+
+    const res = compileWorkspace(dir);
+    assert.equal(res.ok, false);
+    const codes = new Set(res.diagnostics.map((d) => d.code));
+    assert.ok(codes.has('ERR_TYPE_DEPENDENCY_VIOLATION'), `expected ERR_TYPE_DEPENDENCY_VIOLATION in ${[...codes]}`);
+    assert.ok(codes.has('ERR_TYPE_VISIBILITY_VIOLATION'), `expected ERR_TYPE_VISIBILITY_VIOLATION in ${[...codes]}`);
+    assert.ok(codes.has('WARN_UNKNOWN_TYPE'), `expected WARN_UNKNOWN_TYPE in ${[...codes]}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

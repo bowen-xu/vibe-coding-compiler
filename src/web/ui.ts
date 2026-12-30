@@ -264,7 +264,7 @@ export function renderWebUiHtml(): string {
           <div class="tab active" data-tab="overview">Details</div>
           <div class="tab" data-tab="diagnostics">Diagnostics <span id="diag-badge"></span></div>
           <div class="tab" data-tab="agent">Agent Slice / Impact</div>
-          <div class="tab" data-tab="spec">.gnd.md</div>
+          <div class="tab" data-tab="spec">.gnd</div>
         </div>
         <div id="inspector-body" class="inspector-body"></div>
       </aside>
@@ -532,7 +532,7 @@ export function renderWebUiHtml(): string {
             <div><strong>Root Directory:</strong> <span style="font-family:var(--mono)">\${esc(graph.rootDir)}</span></div>
             <div style="margin-top:6px;"><strong>Status:</strong> \${errCount === 0 ? '<span class="code-badge ok">COMPLIANT</span>' : \`<span class="code-badge err">\${errCount} ERROR(S)</span>\`}</div>
           </div>
-          <div class="empty-state">Select any module or algorithm card on the graph to view its contract, inherited invariants, 1:1 test cases, agent context slice, and raw .gnd.md source.</div>
+          <div class="empty-state">Select any module or algorithm card on the graph to view its contract, inherited invariants, 1:1 test cases, agent context slice, and raw .gnd source.</div>
         \`;
         return;
       }
@@ -653,7 +653,7 @@ export function renderWebUiHtml(): string {
     function renderGraphOnly() {
       const graph = state.data.graph;
       const roots = graph.rootModuleIds.length ? graph.rootModuleIds : Object.keys(graph.modules);
-      $roots.innerHTML = roots.map((id) => renderModule(id, 0)).join('') || '<div class="empty-state">No .gnd.md specifications found in this workspace.</div>';
+      $roots.innerHTML = roots.map((id) => renderModule(id, 0)).join('') || '<div class="empty-state">No .gnd specifications found in this workspace.</div>';
       requestAnimationFrame(drawEdges);
     }
 

@@ -1,4 +1,4 @@
-// GND (Grounded Natural Description Language, .gnd.md) Formal PEG Grammar (v0.1)
+// GND (Grounded Natural Description Language, .gnd) Formal PEG Grammar (v0.1)
 // Compiled by VCC to a zero-runtime-dependency ESM parser via Peggy.
 
 {{

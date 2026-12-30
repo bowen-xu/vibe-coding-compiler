@@ -13,6 +13,8 @@ export * from './graph.mjs';
 export * from './checker.mjs';
 export * from './query.mjs';
 export * from './audit.mjs';
+export * from './diff.mjs';
+export * from './tooling.mjs';
 
                                          
               

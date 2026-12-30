@@ -15,5 +15,5 @@ Conway's Game of Life simulator with both ASCII/Unicode terminal animation frame
 
 ## Grounding
 - Submodules:
-  - [engine](./engine/module.gnd.md): Core cellular automaton step logic with encapsulated neighbor counting.
-  - [visual](./visual/module.gnd.md): Renders grids to Unicode terminal blocks and an interactive single-file HTML canvas.
+  - [engine](./engine/module.gnd): Core cellular automaton step logic with encapsulated neighbor counting.
+  - [visual](./visual/module.gnd): Renders grids to Unicode terminal blocks and an interactive single-file HTML canvas.

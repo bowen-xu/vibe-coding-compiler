@@ -20,6 +20,6 @@ limits:
 
 ## TestSuites
 
-### Suite: `svg-chart` -> `tests/test_render_svg_chart.py`
+### Suite: `svg-chart` -> `tests/render-svg-chart`
 - `[TC-SVG-01]` Renders bars, trend line, and mean badge: Valid 4-point series produces valid `<svg>` with `<rect>`, `<polyline>`, escaped title, and zero `NaN` tokens.
 - `[TC-SVG-02]` Handles empty or non-finite input: Empty or `NaN`-only series returns an empty-state `<svg>` safely without mutating input.

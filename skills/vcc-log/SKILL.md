@@ -1,6 +1,6 @@
 ---
 name: vcc-log
-version: 0.1.1
+version: 0.2.0
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
@@ -9,7 +9,7 @@ description: >-
   findings for improving VCC / GND into vcc-log.md). Do NOT auto-activate.
 ---
 
-# VCC-Log (`v0.1.1`) — Conversation Review & Compiler Improvement Logger
+# VCC-Log (`v0.2.0`) — Conversation Review & Compiler Improvement Logger
 
 Use this skill when the user explicitly asks to review the current conversation and capture concrete insights, friction points, bugs, or enhancement ideas that can improve **VCC (Vibe Coding Compiler)** and **GND (Grounded Natural Description Language)** into `vcc-log.md`.
 
@@ -57,5 +57,5 @@ After updating `vcc-log.md`, summarize to the user:
 
 ## Version & Updating
 
-- **Skill version**: `v0.1.1` (`gnd-spec v0.1`, Git tag `v0.1.1`)
+- **Skill version**: `v0.2.0` (`gnd-spec v0.1`, Git tag `v0.2.0`)
 - Keep `vcc-log` updated alongside `vcc` and `vcc-build` from `https://github.com/bowen-xu/vibe-coding-compiler`.

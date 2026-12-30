@@ -6,6 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.2.0] - 2026-12-31
+
+### Breaking Changes
+- **Dedicated `.gnd` File Extension**: Migrated canonical specification filenames from `.gnd.md` to `.gnd` (`arch.gnd`, `module.gnd`, `@<algorithm>.gnd`) to signal first-class source code rather than disposable Markdown docs. Added `.gitattributes` (`*.gnd linguist-language=Markdown`) to preserve Markdown syntax highlighting on GitHub and editors.
+
+### Added
+- **Semantic Architecture Diff (`vcc diff`)**: Compares the live `VccGraph` against a Git ref (default `--base HEAD`, resolved cleanly in memory) or a baseline graph JSON, reporting added/removed/renamed/modified modules, algorithms, breaking exported signature changes, and dropped `[INV-*]` invariants.
+- **Standard Language Tooling Suite (`vcc refs`, `vcc rename`, `vcc fmt`)**:
+  - `vcc refs <symbol>`: Finds definitions and all cross-workspace references for modules, algorithms, `[INV-*]` invariants, and `## Data` types.
+  - `vcc rename <old-id> <new-id> [--dry-run]`: Atomically renames a module or algorithm, moves files/directories, cascades descendant IDs and `depends`, and rewrites all relative `.gnd` links.
+  - `vcc fmt [--check]`: Canonically formats `.gnd` frontmatter key order, sorted `depends`, and section spacing.
+- **Cross-Module Type Reference Validation**: Indexes all `## Data` types and built-in abstract GND types to catch undeclared types (`WARN_UNKNOWN_TYPE`), cross-module `internal` type leaks (`ERR_TYPE_VISIBILITY_VIOLATION`), and inverted/out-of-allowlist type dependencies (`ERR_TYPE_DEPENDENCY_VIOLATION`).
+- **Logical `TestSuite` Target Paths & Expanded Leakage Lint**: Supports extension-free `### Suite: <name> -> <logical-path>` resolution by effective language, flags hardcoded suite file extensions as `WARN_LANGUAGE_LEAKAGE`, and expands leakage detection to `await`, `throw`, `try/catch`, `AbortSignal`/`AbortController`, `Date.now()`, `new Map/Set/Error`, and JS/Python/Rust/Go runtime idioms.
+- **Uniform `--root <dir>` Flag & Argument-Order Hints**: All CLI subcommands now accept `--root <dir>` uniformly, and node-first commands (`slice`, `fence`, `impact`, `refs`) detect swapped directory/ID arguments and print an exact usage hint.
+- **Project-Local Maintainer Release Skill**: Added `.agents/skills/vcc-release/SKILL.md` documenting the deterministic VCC release and verification workflow.
+
+### Changed
+- Strengthened `skills/vcc/SKILL.md` and `skills/vcc-build/SKILL.md` with first-class source-code editing discipline, specification-only default boundaries (compile only on explicit `vcc build` / `/vcc-build`), `@`-prefixed algorithm filenames, and the full `diff`/`refs`/`rename`/`fmt`/`--root` CLI reference.
+- Migrated all three bundled examples (`game-of-life`, `markdown-slide-deck`, `svg-chart-studio`), docs, and tests to `.gnd` with extension-free logical suite paths, and added `.archive` to workspace ignored directories.
+- Updated `package.json`, `README.md`, `src/core/version.ts`, `skills/vcc/scripts/version.json`, and all three distributed `SKILL.md` files to `v0.2.0`.
+
+---
+
 ## [0.1.2] - 2026-12-31
 
 ### Added

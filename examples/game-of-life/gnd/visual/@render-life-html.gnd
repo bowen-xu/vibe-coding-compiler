@@ -19,5 +19,5 @@ limits:
 
 ## TestSuites
 
-### Suite: `html-player` -> `tests/render-life-html.test.ts`
+### Suite: `html-player` -> `tests/render-life-html`
 - `[TC-HTM-01]` Generates playable HTML canvas: Output contains `<canvas>`, Play/Pause controls, and serialized initial grid JSON.

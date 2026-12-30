@@ -211,7 +211,7 @@ export function auditWorkspaceCode(
           nodeId: alg.id,
           file: alg.target,
           message: `Target file "${alg.target}" has ${lineCount} lines, exceeding maxLines limit (${alg.limits.maxLines}).`,
-          hint: `Split algorithm "${alg.id}" into smaller nested sub-algorithms in .gnd.md before recompiling.`,
+          hint: `Split algorithm "${alg.id}" into smaller nested sub-algorithms in .gnd before recompiling.`,
         });
       }
 

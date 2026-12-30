@@ -211,6 +211,7 @@ export interface TestSuiteNode {
   name: string;
   ownerId: string;
   ownerKind: SpecKind;
+  declaredTarget?: string;
   target: string;
   caseIds: string[];
   file: string;
@@ -368,4 +369,99 @@ export interface CodeAuditReport {
   ok: boolean;
   entries: CodeAuditEntry[];
   diagnostics: Diagnostic[];
+}
+
+// --- Language Tooling Reports (diff, refs, rename, fmt) ---
+
+export interface ModuleDiffChange {
+  id: string;
+  file: string;
+  changes: string[];
+  dependsAdded: string[];
+  dependsRemoved: string[];
+  dataAdded: string[];
+  dataRemoved: string[];
+}
+
+export interface AlgorithmDiffChange {
+  id: string;
+  file: string;
+  visibility: Visibility | 'unregistered';
+  breaking: boolean;
+  changes: string[];
+  calleesAdded: string[];
+  calleesRemoved: string[];
+  testCasesAdded: string[];
+  testCasesRemoved: string[];
+}
+
+export interface GraphDiffReport {
+  baseLabel: string;
+  hasChanges: boolean;
+  hasBreakingChanges: boolean;
+  modules: {
+    added: Array<{ id: string; file: string }>;
+    removed: Array<{ id: string; file: string }>;
+    renamed: Array<{ fromId: string; toId: string; fromFile: string; toFile: string }>;
+    modified: ModuleDiffChange[];
+  };
+  algorithms: {
+    added: Array<{ id: string; file: string; visibility: Visibility | 'unregistered' }>;
+    removed: Array<{ id: string; file: string; visibility: Visibility | 'unregistered' }>;
+    renamed: Array<{ fromId: string; toId: string; fromFile: string; toFile: string }>;
+    modified: AlgorithmDiffChange[];
+  };
+  invariants: {
+    added: Array<{ id: string; ownerId: string; statement: string }>;
+    removed: Array<{ id: string; ownerId: string; statement: string }>;
+    modified: Array<{ id: string; ownerId: string; before: string; after: string }>;
+  };
+}
+
+export interface SymbolDefinition {
+  kind: 'module' | 'algorithm' | 'invariant' | 'type';
+  id: string;
+  ownerId?: string;
+  visibility?: Visibility | 'unregistered';
+  file: string;
+  line: number;
+  summary: string;
+}
+
+export interface SymbolReference {
+  kind: 'CONTAINS' | 'DEPENDS' | 'GROUNDS' | 'CALLS' | 'INHERITS' | 'TYPE_REF';
+  fromId: string;
+  file: string;
+  line?: number;
+  detail: string;
+}
+
+export interface SymbolReferencesReport {
+  symbol: string;
+  definitions: SymbolDefinition[];
+  references: SymbolReference[];
+}
+
+export interface RenameFileAction {
+  kind: 'rename_file' | 'rename_dir' | 'edit_file';
+  from: string;
+  to?: string;
+  description: string;
+}
+
+export interface RenameReport {
+  ok: boolean;
+  dryRun: boolean;
+  nodeKind: SpecKind;
+  oldId: string;
+  newId: string;
+  actions: RenameFileAction[];
+  diagnostics: Diagnostic[];
+}
+
+export interface FormatReport {
+  ok: boolean;
+  checkOnly: boolean;
+  checkedFiles: number;
+  changedFiles: string[];
 }

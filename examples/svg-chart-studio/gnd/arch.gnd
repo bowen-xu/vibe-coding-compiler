@@ -15,5 +15,5 @@ Polyglot data-to-SVG chart generator: TypeScript parses and cleans CSV metrics, 
 
 ## Grounding
 - Submodules:
-  - [ingest](./ingest/module.gnd.md): TypeScript CSV parser (inherits `typescript` from `arch.gnd.md`).
-  - [chart](./chart/module.gnd.md): Python SVG chart renderer (overrides `language: python`).
+  - [ingest](./ingest/module.gnd): TypeScript CSV parser (inherits `typescript` from `arch.gnd`).
+  - [chart](./chart/module.gnd): Python SVG chart renderer (overrides `language: python`).

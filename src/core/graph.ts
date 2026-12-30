@@ -14,23 +14,27 @@ import type {
   VccGraph,
 } from './types.ts';
 
-const KNOWN_CODE_EXTENSIONS = new Set([
+export const KNOWN_CODE_EXTENSIONS = new Set([
   '.ts', '.tsx', '.mts', '.cts',
   '.js', '.jsx', '.mjs', '.cjs',
   '.py', '.go', '.rs', '.java', '.kt', '.swift', '.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.rb',
 ]);
 
-export function resolveAlgorithmTargetPath(rawTarget: string, language?: string): string {
-  const normalized = rawTarget.replace(/\\/g, '/').trim();
+export function hasKnownCodeExtension(filePath: string): boolean {
+  const normalized = filePath.replace(/\\/g, '/').trim();
   const base = posix.basename(normalized);
   const dotIdx = base.lastIndexOf('.');
-  if (dotIdx > 0) {
-    const ext = base.slice(dotIdx).toLowerCase();
-    if (KNOWN_CODE_EXTENSIONS.has(ext)) {
-      return normalized;
-    }
+  if (dotIdx <= 0) return false;
+  return KNOWN_CODE_EXTENSIONS.has(base.slice(dotIdx).toLowerCase());
+}
+
+export function resolveAlgorithmTargetPath(rawTarget: string, language?: string): string {
+  const normalized = rawTarget.replace(/\\/g, '/').trim();
+  if (hasKnownCodeExtension(normalized)) {
+    return normalized;
   }
 
+  const base = posix.basename(normalized);
   const dir = posix.dirname(normalized);
   const lang = (language ?? 'typescript').toLowerCase();
   const snakeBase = base.replace(/-/g, '_');
@@ -42,6 +46,35 @@ export function resolveAlgorithmTargetPath(rawTarget: string, language?: string)
   else if (lang === 'javascript' || lang === 'js') fileName = `${base}.js`;
   else if (lang === 'typescript' || lang === 'ts') fileName = `${base}.ts`;
   else return normalized;
+
+  return dir === '.' ? fileName : `${dir}/${fileName}`;
+}
+
+export function resolveSuiteTargetPath(rawTarget: string, language?: string): string {
+  const normalized = rawTarget.replace(/\\/g, '/').trim();
+  if (hasKnownCodeExtension(normalized)) {
+    return normalized;
+  }
+
+  const base = posix.basename(normalized);
+  const dir = posix.dirname(normalized);
+  const lang = (language ?? 'typescript').toLowerCase();
+  const snakeBase = base.replace(/[-.]+/g, '_');
+
+  let fileName: string;
+  if (lang === 'python' || lang === 'py') {
+    fileName = snakeBase.startsWith('test_') ? `${snakeBase}.py` : `test_${snakeBase}.py`;
+  } else if (lang === 'go' || lang === 'golang') {
+    fileName = snakeBase.endsWith('_test') ? `${snakeBase}.go` : `${snakeBase}_test.go`;
+  } else if (lang === 'rust' || lang === 'rs') {
+    fileName = snakeBase.endsWith('_test') ? `${snakeBase}.rs` : `${snakeBase}_test.rs`;
+  } else if (lang === 'javascript' || lang === 'js') {
+    fileName = base.endsWith('.test') ? `${base}.js` : `${base}.test.js`;
+  } else if (lang === 'typescript' || lang === 'ts') {
+    fileName = base.endsWith('.test') ? `${base}.ts` : `${base}.test.ts`;
+  } else {
+    return normalized;
+  }
 
   return dir === '.' ? fileName : `${dir}/${fileName}`;
 }
@@ -85,7 +118,7 @@ export function buildVccGraph(
           file: spec.relPath,
           line: 1,
           message: `Duplicate specification ID "${spec.id}".`,
-          hint: 'Assign a globally unique "id" to every .gnd.md file.',
+          hint: 'Assign a globally unique "id" to every .gnd file.',
         });
         continue;
       }
@@ -123,7 +156,7 @@ export function buildVccGraph(
           file: spec.relPath,
           line: 1,
           message: `Duplicate specification ID "${spec.id}".`,
-          hint: 'Assign a globally unique "id" to every .gnd.md file.',
+          hint: 'Assign a globally unique "id" to every .gnd file.',
         });
         continue;
       }
@@ -208,6 +241,7 @@ export function buildVccGraph(
         name: suite.name,
         ownerId: spec.id,
         ownerKind: spec.kind,
+        declaredTarget: suite.target,
         target,
         caseIds,
         file: spec.relPath,
@@ -253,8 +287,8 @@ export function buildVccGraph(
           nodeId: spec.id,
           file: spec.relPath,
           line: sub.line,
-          message: `Submodule link "${sub.link}" does not resolve to any .gnd.md file.`,
-          hint: 'Create the referenced submodule .gnd.md file or fix the relative link path.',
+          message: `Submodule link "${sub.link}" does not resolve to any .gnd file.`,
+          hint: 'Create the referenced submodule .gnd file or fix the relative link path.',
         });
         continue;
       }
@@ -308,8 +342,8 @@ export function buildVccGraph(
           nodeId: spec.id,
           file: spec.relPath,
           line: algRef.line,
-          message: `Algorithm grounding link "${algRef.link}" does not resolve to any .gnd.md file.`,
-          hint: 'Create the referenced algorithm .gnd.md file or fix the relative link path.',
+          message: `Algorithm grounding link "${algRef.link}" does not resolve to any .gnd file.`,
+          hint: 'Create the referenced algorithm .gnd file or fix the relative link path.',
         });
         continue;
       }
@@ -392,7 +426,7 @@ export function buildVccGraph(
           nodeId: alg.id,
           file: spec.relPath,
           line: ref.line,
-          message: `Algorithm call link "${ref.link}" does not resolve to any .gnd.md file.`,
+          message: `Algorithm call link "${ref.link}" does not resolve to any .gnd file.`,
           hint: 'Fix the relative link path in "## Steps" or create the target algorithm spec.',
         });
         continue;
@@ -405,7 +439,7 @@ export function buildVccGraph(
           file: spec.relPath,
           line: ref.line,
           message: `Algorithm "${alg.id}" links to module "${targetSpec.id}" in "## Steps"; calls must target an algorithm.`,
-          hint: 'Link directly to an exported algorithm .gnd.md file inside that module.',
+          hint: 'Link directly to an exported algorithm .gnd file inside that module.',
         });
         continue;
       }
@@ -471,19 +505,20 @@ export function buildVccGraph(
     alg.target = resolveAlgorithmTargetPath(alg.target, alg.language);
   }
 
-  // Re-derive implicit TestSuite target paths using effective language
+  // Resolve explicit extension-free and implicit TestSuite target paths using effective language
   for (const spec of [...moduleSpecs, ...algorithmSpecs]) {
     const effectiveLang =
       spec.kind === 'module'
         ? modules[spec.id]?.language
         : algorithms[spec.id]?.language;
     for (const suite of spec.testSuites) {
-      if (!suite.target) {
-        const suiteId = `${spec.id}::suite:${suite.name}`;
-        const node = testSuites[suiteId];
-        if (node) {
-          node.target = deriveDefaultTestPath(spec.id, suite.name, effectiveLang);
-        }
+      const suiteId = `${spec.id}::suite:${suite.name}`;
+      const node = testSuites[suiteId];
+      if (!node) continue;
+      if (suite.target) {
+        node.target = resolveSuiteTargetPath(suite.target, effectiveLang);
+      } else {
+        node.target = deriveDefaultTestPath(spec.id, suite.name, effectiveLang);
       }
     }
   }

@@ -8,7 +8,7 @@ A **Conway's Game of Life simulator** (TypeScript, zero external dependencies) w
 
 ## Architecture at a Glance
 
-- `gnd/arch.gnd.md` (`language: typescript`) — Enforces `[INV-LIFE-01]` (immutable grid stepping) and `[INV-LIFE-02]` (toroidal edge wrapping).
+- `gnd/arch.gnd` (`language: typescript`) — Enforces `[INV-LIFE-01]` (immutable grid stepping) and `[INV-LIFE-02]` (toroidal edge wrapping).
 - `gnd/engine` — Exposes `export` `step-grid` and encapsulates `internal` `count-neighbors` (nested call inside the module boundary).
 - `gnd/visual` (`depends: engine`) — Formats Unicode frames (`render-ascii`) and builds the standalone interactive browser player (`render-life-html`).
 

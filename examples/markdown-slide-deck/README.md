@@ -1,6 +1,6 @@
 # Markdown Slide Deck
 
-A standalone **Markdown-to-HTML presentation generator** (TypeScript, zero external dependencies) authored in GND (`.gnd.md`) and compiled with VCC.
+A standalone **Markdown-to-HTML presentation generator** (TypeScript, zero external dependencies) authored in GND (`.gnd`) and compiled with VCC.
 
 Give it a Markdown file separated by `---` and it outputs a single offline-ready HTML slide deck with keyboard navigation (`←` / `→` / `Space`), a top progress bar, clean `midnight` / `paper` themes, and built-in XSS escaping.
 
@@ -10,7 +10,7 @@ Give it a Markdown file separated by `---` and it outputs a single offline-ready
 
 ## Architecture at a Glance
 
-- `gnd/arch.gnd.md` (`language: typescript`) — Enforces global invariants `[INV-SLIDE-01]` (HTML escaping) and `[INV-SLIDE-02]` (offline single-file output).
+- `gnd/arch.gnd` (`language: typescript`) — Enforces global invariants `[INV-SLIDE-01]` (HTML escaping) and `[INV-SLIDE-02]` (offline single-file output).
 - `gnd/parser` — Splits Markdown into structured `Slide` objects.
 - `gnd/theme` — Supplies `midnight` and `paper` CSS palettes.
 - `gnd/renderer` (`depends: parser, theme`) — Escapes text and builds the interactive HTML presentation.

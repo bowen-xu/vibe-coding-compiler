@@ -13,4 +13,4 @@ Assembles parsed slides and theme CSS into an interactive single-file HTML prese
 
 ## Grounding
 - Algorithms:
-  - `export` [build-deck-html](./@build-deck-html.gnd.md): Builds the complete standalone HTML presentation document.
+  - `export` [build-deck-html](./@build-deck-html.gnd): Builds the complete standalone HTML presentation document.

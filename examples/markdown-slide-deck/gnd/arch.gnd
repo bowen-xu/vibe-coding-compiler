@@ -15,6 +15,6 @@ Turns a lightweight Markdown document separated by `---` into a standalone, keyb
 
 ## Grounding
 - Submodules:
-  - [parser](./parser/module.gnd.md): Splits Markdown source into typed slide models.
-  - [theme](./theme/module.gnd.md): Provides curated self-contained CSS palettes (`midnight` and `paper`).
-  - [renderer](./renderer/module.gnd.md): Composes parsed slides and theme CSS into an interactive HTML presentation.
+  - [parser](./parser/module.gnd): Splits Markdown source into typed slide models.
+  - [theme](./theme/module.gnd): Provides curated self-contained CSS palettes (`midnight` and `paper`).
+  - [renderer](./renderer/module.gnd): Composes parsed slides and theme CSS into an interactive HTML presentation.

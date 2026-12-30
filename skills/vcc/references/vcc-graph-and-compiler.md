@@ -6,9 +6,9 @@ This document defines the **internal graph intermediate representation (`VccGrap
 
 ## 1. Compiler Mission
 
-The VCC compiler sits between **GND (`.gnd.md`)** specifications and target source code to enforce three core capabilities:
+The VCC compiler sits between **GND (`.gnd`)** specifications and target source code to enforce three core capabilities:
 
-1. **Spec Compliance Gate (Reject-and-Revise Loop)**: Deterministically parse `.gnd.md` files using the formal Peggy PEG grammar (`grammar/gnd.peggy`) and validate them against [gnd-spec.md](gnd-spec.md). Whenever a specification violates syntax, grounding, visibility, or test-case conventions, reject it with structured, graph-located diagnostics so the LLM agent can fix it precisely.
+1. **Spec Compliance Gate (Reject-and-Revise Loop)**: Deterministically parse `.gnd` files using the formal Peggy PEG grammar (`grammar/gnd.peggy`) and validate them against [gnd-spec.md](gnd-spec.md). Whenever a specification violates syntax, grounding, visibility, type dependency, or test-case conventions, reject it with structured, graph-located diagnostics so the LLM agent can fix it precisely.
 2. **Canonical Graph IR (`VccGraph`) + WebUI Visualization**: Compile the specification workspace into a typed directed graph (`VccGraph`) that can be serialized to JSON and explored visually in an interactive WebUI across abstraction levels.
 3. **Graph-Driven Agent Control**: Expose graph queries, context slicing, compilation planning, write-scope fencing, and post-generation code auditing as deterministic tools so LLM coding agents operate with surgical precision rather than ad-hoc repo guessing.
 
@@ -46,7 +46,7 @@ The WebUI renders `VccGraph` as a **zoomable compound graph** (nested containers
   - **Green**: Spec valid, code isomorphic, all `[TC-xxx]` passed.
   - **Amber**: Spec updated or code drifted (recompilation needed).
   - **Red**: Spec/visibility/cycle error, failed or missing `[TC-xxx]`, or `maxLines` threshold exceeded (`SPLIT_REQUIRED`).
-- **Synchronized Inspector**: Selecting any node displays its `.gnd.md` source, full inherited invariant chain, linked `TestCases`, structured diagnostics, and target file mapping.
+- **Synchronized Inspector**: Selecting any node displays its `.gnd` source, full inherited invariant chain, linked `TestCases`, structured diagnostics, and target file mapping.
 
 ---
 
@@ -76,10 +76,10 @@ Using `DEPENDS` and `CALLS`, `graph.plan()` computes the topological compilation
 ### 3.4 Pre-Edit Blast-Radius Analysis
 Before modifying a module's `Data` contract or an `export` algorithm's `Signature`, the agent runs `graph.impact(nodeId)`:
 - Traverses `CALLS` and `DEPENDS` in reverse to enumerate every affected downstream algorithm and `[TC-xxx]` test case.
-- Ensures affected `.gnd.md` specs are updated together before code generation—eliminating "fix one thing, silently break three others."
+- Ensures affected `.gnd` specs are updated together before code generation—eliminating "fix one thing, silently break three others."
 
 ### 3.5 Graph-Located Diagnostics for the Reject-and-Revise Loop
-When an agent submits new or updated `.gnd.md` files, `vcc check --json` returns deterministic, graph-coordinate diagnostics rather than vague prose:
+When an agent submits new or updated `.gnd` files, `vcc check --json` returns deterministic, graph-coordinate diagnostics rather than vague prose:
 - `ERR_ORPHAN_ALGORITHM`: Algorithm is not registered in its owning module's `Grounding` section.
 - `ERR_VISIBILITY_VIOLATION`: Algorithm `A` calls an `internal` algorithm in module `B` or a module outside `depends`.
 - `ERR_MODULE_CYCLE`: Reports the exact cycle chain (e.g., `M1 -> M2 -> M3 -> M1`).
@@ -93,7 +93,14 @@ With exact node IDs, file locations, and remediation hints, agents converge on v
   - Undeclared cross-module imports -> flagged as red violation edges and rejected.
   - Missing, skipped, or failing `[TC-xxx]` -> rejected until fixed.
   - File length exceeding `limits.maxLines` -> triggers `SPLIT_REQUIRED`, prompting the human and agent to decompose the node on the graph before recompiling.
-- **Bubble-Up Proposals**: If target implementation reveals a genuine flaw in an ancestor module's contract or dependency allowlist, the agent must not secretly alter upper `.gnd.md` files; it emits a structured **Bubble-Up Proposal** for human approval.
+- **Bubble-Up Proposals**: If target implementation reveals a genuine flaw in an ancestor module's contract or dependency allowlist, the agent must not secretly alter upper `.gnd` files; it emits a structured **Bubble-Up Proposal** for human approval.
+
+### 3.7 Standard Language Tooling Suite (`diff`, `refs`, `rename`, `fmt`)
+Like production programming language toolchains (`gofmt`, `buf breaking`, `tsserver`), VCC exposes everyday structural tools directly over `VccGraph`:
+- `vcc diff [--base <git-ref|graph.json>]`: Semantic architecture diff highlighting added/removed/renamed/modified modules, algorithms, breaking exported signature changes, and dropped invariants.
+- `vcc refs <symbol>`: Finds definitions and all cross-workspace references for modules, algorithms, `[INV-*]` invariants, and `## Data` types.
+- `vcc rename <old-id> <new-id> [--dry-run]`: Atomically renames a module or algorithm, moves files/directories, updates `id`/`module`/`depends`, and rewrites all relative `.gnd` links.
+- `vcc fmt [--check]`: Deterministically formats `.gnd` frontmatter key order, sorted `depends`, and section spacing.
 
 ---
 
@@ -101,13 +108,15 @@ With exact node IDs, file locations, and remediation hints, agents converge on v
 
 The repository is structured as a modular TypeScript monorepo (`pnpm` workspace) with strict unidirectional dependencies:
 
-1. **`packages/core`** (pure deterministic engine; zero UI and zero LLM runtime dependencies):
-   - `parser`: Parses `.gnd.md` frontmatter and Markdown AST into typed spec records.
-   - `graph`: Builds and serializes `VccGraph` (nodes, edges, inherited invariants, content hashes).
-   - `checker`: Runs all syntax, grounding, DAG, visibility, and `TestSuites` checks; produces structured diagnostics.
+1. **`src/core`** (pure deterministic engine; zero UI and zero LLM runtime dependencies):
+   - `parser`: Parses `.gnd` frontmatter and Markdown AST into typed spec records.
+   - `graph`: Builds and serializes `VccGraph` (nodes, edges, inherited invariants, content hashes, logical target & suite resolution).
+   - `checker`: Runs all syntax, grounding, DAG, visibility, cross-module type reference, language-leakage, and `TestSuites` checks; produces structured diagnostics.
    - `query`: Implements `overview`, `search`, `slice`, `impact`, and topological `plan`.
-   - `code-audit`: Audits generated target code (imports vs. graph edges, `maxLines` bloat check, 1:1 `[TC-xxx]` presence and pass verification, drift detection).
-2. **`packages/cli`**:
-   - Human- and agent-friendly CLI (`vcc check --json`, `vcc graph`, `vcc overview`, `vcc search`, `vcc slice <id>`, `vcc impact <id>`, `vcc plan`, `vcc serve`), ready to be wrapped as an MCP server.
-3. **`apps/web`**:
-   - Interactive WebUI served by `vcc serve`, watching `.gnd.md` changes in real time and rendering the zoomable compound `VccGraph` alongside a synchronized spec/diagnostics inspector.
+   - `diff`: Computes semantic architecture diffs (`vcc diff`) against Git refs or baseline graph snapshots.
+   - `tooling`: Implements `vcc refs`, atomic `vcc rename`, and canonical `vcc fmt`.
+   - `audit`: Audits generated target code (imports vs. graph edges, `maxLines` bloat check, 1:1 `[TC-xxx]` presence and pass verification, drift detection).
+2. **`src/cli.ts`**:
+   - Human- and agent-friendly CLI with uniform `--root <dir>` support (`check`, `audit`, `graph`, `overview`, `search`, `slice`, `impact`, `plan`, `fence`, `diff`, `refs`, `rename`, `fmt`, `serve`, `version`), ready to be wrapped as an MCP server.
+3. **`src/web`**:
+   - Interactive WebUI served by `vcc serve`, watching `.gnd` changes in real time and rendering the zoomable compound `VccGraph` alongside a synchronized spec/diagnostics inspector.

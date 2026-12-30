@@ -224,7 +224,7 @@ function lowerGrounding(
           file: relPath,
           line,
           message: `Invalid Submodule grounding reference at line ${line}.`,
-          hint: 'Use format: - [name](./submodule/module.gnd.md): description.',
+          hint: 'Use format: - [name](./submodule/module.gnd): description.',
         });
       }
     } else if (mode === 'algorithms') {
@@ -244,7 +244,7 @@ function lowerGrounding(
           file: relPath,
           line,
           message: `Algorithm grounding entry "[${String(item.label ?? '')}](${String(item.link ?? '')})" must specify visibility ("export" or "internal").`,
-          hint: 'Use format: - `export` [name](./@alg.gnd.md): description (or `internal`).',
+          hint: 'Use format: - `export` [name](./@alg.gnd): description (or `internal`).',
         });
       } else {
         diagnostics.push({
@@ -254,7 +254,7 @@ function lowerGrounding(
           file: relPath,
           line,
           message: `Invalid Algorithm grounding reference: "${String(item.raw ?? '')}".`,
-          hint: 'Use format: - `export` [name](./@alg.gnd.md): description (or `internal`).',
+          hint: 'Use format: - `export` [name](./@alg.gnd): description (or `internal`).',
         });
       }
     } else {
@@ -312,7 +312,7 @@ function lowerSteps(section: CstSection | undefined): {
         ? (item.links as Array<{ label?: string; link?: string; line?: number }>)
         : [];
       for (const ref of links) {
-        if (ref.link && ref.link.endsWith('.gnd.md')) {
+        if (ref.link && ref.link.endsWith('.gnd')) {
           callLinks.push({
             label: ref.label ?? '',
             link: ref.link,
@@ -456,8 +456,8 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       severity: 'error',
       file: relPath,
       line: syntaxErr.location?.start?.line ?? 1,
-      message: syntaxErr.message ?? 'PEG syntax error while parsing .gnd.md specification.',
-      hint: 'Check .gnd.md structure against docs/gnd-spec.md.',
+      message: syntaxErr.message ?? 'PEG syntax error while parsing .gnd specification.',
+      hint: 'Check .gnd structure against docs/gnd-spec.md.',
     });
     return { diagnostics };
   }
@@ -475,7 +475,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
     typeof data.language === 'string' && data.language.trim()
       ? data.language.trim()
       : undefined;
-  const isArchRoot = basename(filePath) === 'arch.gnd.md';
+  const isArchRoot = basename(filePath) === 'arch.gnd';
 
   if (kind !== 'module' && kind !== 'algorithm') {
     diagnostics.push({
@@ -496,8 +496,8 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       nodeId: id || undefined,
       file: relPath,
       line: 1,
-      message: 'Root architecture file "arch.gnd.md" must have "kind: module".',
-      hint: 'Set "kind: module" in arch.gnd.md frontmatter.',
+      message: 'Root architecture file "arch.gnd" must have "kind: module".',
+      hint: 'Set "kind: module" in arch.gnd frontmatter.',
     });
   }
 
@@ -508,8 +508,8 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       nodeId: id || undefined,
       file: relPath,
       line: 1,
-      message: 'Root architecture file "arch.gnd.md" must declare a default programming "language".',
-      hint: 'Add e.g. "language: typescript" in arch.gnd.md frontmatter.',
+      message: 'Root architecture file "arch.gnd" must declare a default programming "language".',
+      hint: 'Add e.g. "language: typescript" in arch.gnd frontmatter.',
     });
   }
 

@@ -33,7 +33,7 @@ test('code audit catches maxLines bloat, illegal imports, skipped/missing/shallo
     mkdirSync(join(dir, 'tests'), { recursive: true });
 
     writeFileSync(
-      join(dir, 'gnd', 'arch.gnd.md'),
+      join(dir, 'gnd', 'arch.gnd'),
       `---
 kind: module
 id: mod
@@ -44,12 +44,12 @@ language: typescript
 Root.
 ## Grounding
 - Submodules:
-  - [a](./a/module.gnd.md): A.
-  - [b](./b/module.gnd.md): B.
+  - [a](./a/module.gnd): A.
+  - [b](./b/module.gnd): B.
 `,
     );
     writeFileSync(
-      join(dir, 'gnd', 'a', 'module.gnd.md'),
+      join(dir, 'gnd', 'a', 'module.gnd'),
       `---
 kind: module
 id: mod/a
@@ -59,11 +59,11 @@ target: src/a/
 A.
 ## Grounding
 - Algorithms:
-  - \`export\` [a1](./@a1.gnd.md): A1.
+  - \`export\` [a1](./@a1.gnd): A1.
 `,
     );
     writeFileSync(
-      join(dir, 'gnd', 'a', '@a1.gnd.md'),
+      join(dir, 'gnd', 'a', '@a1.gnd'),
       `---
 kind: algorithm
 id: mod/a/a1
@@ -78,14 +78,14 @@ limits:
 ## Steps
 1. Return x.
 ## TestSuites
-### Suite: \`s\` -> \`tests/a1.test.ts\`
+### Suite: \`s\` -> \`tests/a1\`
 - \`[TC-1]\` Skipped case: a -> b
 - \`[TC-2]\` Shallow case: a -> b
 - \`[TC-3]\` Missing case: a -> b
 `,
     );
     writeFileSync(
-      join(dir, 'gnd', 'b', 'module.gnd.md'),
+      join(dir, 'gnd', 'b', 'module.gnd'),
       `---
 kind: module
 id: mod/b
@@ -95,11 +95,11 @@ target: src/b/
 B.
 ## Grounding
 - Algorithms:
-  - \`export\` [b1](./@b1.gnd.md): B1.
+  - \`export\` [b1](./@b1.gnd): B1.
 `,
     );
     writeFileSync(
-      join(dir, 'gnd', 'b', '@b1.gnd.md'),
+      join(dir, 'gnd', 'b', '@b1.gnd'),
       `---
 kind: algorithm
 id: mod/b/b1
@@ -112,7 +112,7 @@ target: src/b/b1.ts
 ## Steps
 1. Return x.
 ## TestSuites
-### Suite: \`s\` -> \`tests/b1.test.ts\`
+### Suite: \`s\` -> \`tests/b1\`
 - \`[TC-B1]\` Ok: a -> a
 `,
     );

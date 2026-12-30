@@ -1,0 +1,2 @@
+# Preserve Markdown syntax highlighting for .gnd specification files on GitHub and editors
+*.gnd linguist-language=Markdown

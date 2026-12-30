@@ -1,120 +1,127 @@
 ---
 name: vcc
-version: 0.1.1
+version: 0.2.0
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
   EXPLICIT INVOCATION ONLY: Use ONLY when the user explicitly invokes vcc
-  (e.g., "/vcc", "use vcc", "compile with vcc", or explicitly asks to author,
-  validate, audit, or visualize Grounded Natural Description Language .gnd.md
-  specifications). Do NOT auto-activate on ordinary coding tasks.
+  (e.g., "/vcc", "use vcc", "author with vcc", or explicitly asks to author,
+  validate, refactor, diff, audit, or visualize Grounded Natural Description
+  Language .gnd specifications). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC (`v0.1.1`) — Vibe Coding Compiler & GND (`.gnd.md`) Workflow
+# VCC (`v0.2.0`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
 
-Use this skill to design, validate, navigate, compile, and audit projects specified in **GND (Grounded Natural Description Language, `.gnd.md`)** using the bundled zero-dependency **VCC** compiler.
+Use this skill to design, evolve, validate, navigate, refactor, diff, and visualize projects specified in **GND (Grounded Natural Description Language, `.gnd`)** using the bundled zero-dependency **VCC** compiler.
 
-Before authoring or editing any `.gnd.md` file for the first time in a conversation, read [references/gnd-spec.md](references/gnd-spec.md).
+Before authoring or editing any `.gnd` file for the first time in a conversation, read [references/gnd-spec.md](references/gnd-spec.md).
+
+## Non-Negotiable Guardrails
+
+1. **Specification-Only by Default (No Unsolicited Compilation)**:
+   - When `/vcc` is invoked, operate strictly on `.gnd` specifications, static validation (`vcc check`), graph queries (`overview`, `search`, `slice`, `impact`, `plan`, `fence`), language tooling (`diff`, `refs`, `rename`, `fmt`), and WebUI visualization (`vcc serve`).
+   - **Do NOT compile, generate, or modify target source code or test files unless the user explicitly invokes `vcc build` (or `/vcc-build`).**
+2. **GND Files Are First-Class Source Code (Never Disposable Design Docs)**:
+   - Treat `.gnd` files (`arch.gnd`, `module.gnd`, `@<algorithm>.gnd`) with the same discipline as production source code—never rewrite an existing spec tree from scratch when requirements expand.
+   - When `arch.gnd` already exists, always run `vcc overview --root <project-dir>` first, evolve specs incrementally, never silently overwrite, rename, or delete existing modules, algorithms, or `[INV-*]` invariants, and review structural changes with `vcc diff --root <project-dir>`.
+3. **Mandatory `@` Prefix for All Algorithm Files**:
+   - Every `kind: algorithm` specification file **must** have a filename starting with `@` (i.e., `@<algorithm-name>.gnd`, e.g., `@run-turn.gnd`), and all `## Grounding -> Algorithms` and `## Steps` relative links must reference `./@<algorithm-name>.gnd`. Violating this triggers `ERR_ALGORITHM_FILENAME`.
+4. **Keep GND Strictly Language-Agnostic & Type-Safe**:
+   - Author `## Data`, `## Signature`, and `## Steps` using abstract types (`Bool`, `Int`, `Float`, `Number`, `String`, `Bytes`, `Void`, `List<T>`, `Map<K, V>`, `Set<T>`, `Optional<T>`, `Record { ... }`, `Union(...)`, `Result<T, E>`, `Stream<T>`, `Async<T>`, `CancelSignal`) and structured pseudo-code.
+   - Never leak target-language syntax or runtime idioms (`Promise<T>`, `await`, `throw`, `try/catch`, `AbortSignal`, `Date.now()`, `new Map()`, `Number.is*`, `Array.*`, `list[...]`, `dict[...]`, `boolean[]`, `===`, `std::`, etc.).
+   - Use extension-free logical `target` paths (e.g., `target: src/core/run-turn`) and extension-free logical `TestSuite` paths (e.g., `### Suite: \`core-flow\` -> \`tests/core/run-turn.flow\``); hardcoding `.test.ts` / `.py` / `.go` / `.rs` in suite targets triggers `WARN_LANGUAGE_LEAKAGE`.
+   - Declare all custom types referenced in `## Data` or `## Signature` within the owning module or an allowed `depends` module (`ERR_TYPE_DEPENDENCY_VIOLATION` / `ERR_TYPE_VISIBILITY_VIOLATION` / `WARN_UNKNOWN_TYPE`).
 
 ## Running the Bundled VCC CLI
 
-All VCC commands run offline with zero external runtime dependencies via Node (`>= 20`):
+All VCC commands run offline with zero external runtime dependencies via Node (`>= 20`), and uniformly accept `--root <project-dir>`:
 
 ```bash
-node <this-skill-dir>/scripts/vcc.mjs <command> [args...]
+node <this-skill-dir>/scripts/vcc.mjs <command> [args...] --root <project-dir>
 ```
 
 Replace `<this-skill-dir>` with the directory containing this `SKILL.md`.
 
-## Mandatory Compilation Workflow
+## Mandatory Specification Workflow
 
-Follow these four phases in strict order. Never bypass `check`, `slice`, `writeFence`, or `audit`.
+Follow these phases in strict order. Never bypass `overview`, `impact`, `check`, or `diff`.
 
 ### Phase 1 — Navigate Before Editing (Use the Graph, Not Blind Grep)
 
-1. For an existing GND project, inspect architecture first:
+1. For an existing GND project, always inspect the live architecture first:
    ```bash
-   node <skill-dir>/scripts/vcc.mjs overview <project-dir> --depth 2
-   node <skill-dir>/scripts/vcc.mjs search "<keyword>" --dir <project-dir> --exported --json
+   node <skill-dir>/scripts/vcc.mjs overview --root <project-dir> --depth 2
+   node <skill-dir>/scripts/vcc.mjs search "<keyword>" --root <project-dir> --exported --json
+   node <skill-dir>/scripts/vcc.mjs refs "<symbol>" --root <project-dir>
    ```
-2. Before modifying an existing module's `Data` or an exported algorithm's `Signature`, inspect downstream impact:
+2. Before modifying an existing module's `Data` or an exported algorithm's `Signature`, inspect downstream blast radius:
    ```bash
-   node <skill-dir>/scripts/vcc.mjs impact <node-id> <project-dir> --json
+   node <skill-dir>/scripts/vcc.mjs impact <node-id> --root <project-dir> --json
    ```
-3. For a new GND project, start top-down by creating the single required root architecture file `arch.gnd.md` (`kind: module`, declaring default `language`), then decompose into child `module.gnd.md` files, and finally ground onto concrete `<alg>.gnd.md` files with explicit `## TestSuites` and 1:1 `[TC-xxx]` test cases.
-4. **Keep GND Language-Agnostic**: Always author `## Data`, `## Signature`, and `## Steps` using language-agnostic abstract types (`List<T>`, `Map<K, V>`, `Record { ... }`, `Bool`, `Int`, `Number`, `String`, `Async<T>`) and structured pseudo-code — never leak target-language syntax or standard library APIs (`Promise<T>`, `Number.isFinite`, `math.isfinite`, `list[...]`, `dict[...]`, `boolean[][]`). Prefer extension-free logical `target` paths (e.g., `target: src/core/run-turn`) when appropriate.
-
-### Phase 2 — Spec Compliance Gate (Reject-and-Revise Loop)
-
-After creating or editing any `.gnd.md` file, run:
-
-```bash
-node <skill-dir>/scripts/vcc.mjs check <project-dir> --json
-```
-
-- If `ok` is `false` **or** any `WARN_LANGUAGE_LEAKAGE` warning appears, fix every reported diagnostic (using the exact `code`, `file`, `line`, `nodeId`, and `hint`) and re-run `check --json` until `ok: true` with zero errors and zero language-leakage warnings.
-- Do **not** generate target source code while `vcc check` has errors.
-
-### Phase 3 — Scoped, Topological Code Generation
-
-> Note: When the user only wants to compile existing validated `.gnd.md` specs into target code, the dedicated `vcc-build` skill (`../vcc-build/SKILL.md`) can also be invoked directly.
-
-1. Compute the topological compilation order:
+3. To rename an existing module or algorithm safely without leaving orphan files or broken links, use atomic `rename`:
    ```bash
-   node <skill-dir>/scripts/vcc.mjs plan <project-dir> --json
+   node <skill-dir>/scripts/vcc.mjs rename <old-id> <new-id> --root <project-dir> --dry-run
+   node <skill-dir>/scripts/vcc.mjs rename <old-id> <new-id> --root <project-dir>
    ```
-   Compile algorithms level by level from `Level 0` upward (independent algorithms in the same level can be compiled in parallel).
-2. Before generating or editing code for an algorithm `<alg-id>`, extract its exact minimal context slice and writable file fence:
-   ```bash
-   node <skill-dir>/scripts/vcc.mjs slice <alg-id> <project-dir> --json
-   ```
-3. **Strict Execution Rules**:
-   - Generate code in the exact effective `algorithm.language` returned by `slice`.
-   - Satisfy **every** invariant listed in `inheritedInvariants`.
-   - Only rely on `callees` signatures and `exportedData`; do not bypass module encapsulation.
-   - **Write-Scope Fence**: Only create or modify files listed in `writeFence` (`[algorithm.target, ...suiteTargets]`). Do not perform unsolicited refactoring on other files.
-   - **1:1 Test Accountability**: Create every `Suite` target file and embed each exact `[TC-xxx]` ID in its test title (e.g., `test("[TC-TURN-01] ...", ...)`). Never use `.skip`, `.todo`, or assertion-free placeholders.
-4. **Bubble-Up Protocol**: If implementation reveals a genuine conflict with a parent module's `Data`, `Invariants`, or `depends` allowlist, **do not silently edit upper `.gnd.md` files or bypass boundaries**. Stop and present a structured **Bubble-Up Proposal** explaining the conflict and proposed spec change for user approval.
+4. For a brand-new GND project (no `arch.gnd` yet), start top-down by creating the single required root architecture file `arch.gnd` (`kind: module`, declaring default `language`), then decompose into child `module.gnd` files, and finally ground onto concrete `@<algorithm-name>.gnd` files with explicit `## TestSuites` and 1:1 `[TC-xxx]` test cases.
 
-### Phase 4 — Post-Generation Audit & Test Verification
+### Phase 2 — Format, Validate & Review Architectural Diff
 
-1. Run the project's actual test runner to verify all generated tests pass.
-2. Run VCC reverse code audit:
+After creating or editing any `.gnd` file:
+
+1. Format specs canonically (optional `--check` in CI):
    ```bash
-   node <skill-dir>/scripts/vcc.mjs audit <project-dir> --json
+   node <skill-dir>/scripts/vcc.mjs fmt --root <project-dir>
    ```
-3. Handle audit failures deterministically:
-   - `ERR_ILLEGAL_CODE_IMPORT`: Remove out-of-allowlist imports or raise a Bubble-Up Proposal.
-   - `ERR_SPLIT_REQUIRED`: File exceeded `limits.maxLines` — do not cram more code into it; split the algorithm into smaller nested sub-algorithms in `.gnd.md` (with user alignment if architecture changes), re-run `check`, and recompile.
-   - `ERR_MISSING_TEST_FILE` / `ERR_MISSING_TESTCASE_IMPL` / `ERR_SKIPPED_TESTCASE` / `ERR_SHALLOW_TESTCASE`: Fix tests until all `[TC-xxx]` cases are genuinely implemented and passing.
+2. Run deterministic static validation:
+   ```bash
+   node <skill-dir>/scripts/vcc.mjs check --root <project-dir> --json
+   ```
+   - If `ok` is `false` **or** any `WARN_LANGUAGE_LEAKAGE` / `WARN_UNKNOWN_TYPE` warning appears, fix every reported diagnostic (using the exact `code`, `file`, `line`, `nodeId`, and `hint`) and re-run `check --json` until `ok: true` with zero errors and zero warnings.
+3. For existing Git-tracked projects, review the semantic architectural diff before finishing:
+   ```bash
+   node <skill-dir>/scripts/vcc.mjs diff --root <project-dir> --base HEAD
+   ```
+   - Explicitly disclose any removed/renamed modules, removed `[INV-*]` invariants, or `[BREAKING]` exported signature changes to the user.
+
+### Phase 3 — Compilation Handoff (Explicit Invocation Only)
+
+- **Stop after Phase 2** unless the user explicitly asks to compile with `vcc build` (or `/vcc-build`).
+- When the user explicitly invokes `vcc build` / `/vcc-build`, follow the dedicated build driver in `../vcc-build/SKILL.md` (`check -> plan -> slice + writeFence -> real test runner -> audit`).
 
 ## Interactive Architecture WebUI
 
 Whenever the user wants to visually inspect the architecture tree, call graph, inherited invariants, or diagnostics:
 
 ```bash
-node <skill-dir>/scripts/vcc.mjs serve <project-dir> --audit --port 4173
+node <skill-dir>/scripts/vcc.mjs serve --root <project-dir> --audit --port 4173
 ```
 
 ## Command Quick Reference
 
+All subcommands accept `--root <dir>` uniformly:
+
 | Command | Purpose |
 | --- | --- |
-| `check [dir] [--json]` | Parse `.gnd.md` via Peggy grammar and check all static graph rules |
-| `audit [dir] [--json]` | Check specs + audit source LOC, imports, and 1:1 `[TC-xxx]` tests |
-| `overview [dir] [--depth N] [--json]` | Progressive module hierarchy overview with effective languages |
-| `search [query] [--dir dir] [--kind K] [--exported] [--json]` | Search modules, algorithms, invariants, or test cases |
-| `slice <alg-id> [dir] [--json]` | Minimal compilation context + inherited invariants + `writeFence` |
-| `fence <alg-id> [dir] [--json]` | Output writable file allowlist for an algorithm |
-| `impact <node-id> [dir] [--json]` | Compute downstream affected modules, algorithms, and `[TC-xxx]` |
-| `plan [dir] [--json]` | Compute topological compilation levels |
-| `graph [dir] [--audit]` | Dump full `VccGraph` JSON |
-| `serve [dir] [--port 4173] [--audit]` | Launch live-reloading WebUI graph visualizer |
+| `check [root] [--root dir] [--json]` | Parse `.gnd` via Peggy grammar and check all static graph, naming, type, and leakage rules |
+| `audit [root] [--root dir] [--json]` | Check specs + audit source LOC, imports, and 1:1 `[TC-xxx]` tests |
+| `overview [root] [--root dir] [--depth N] [--json]` | Progressive module hierarchy overview with effective languages |
+| `search [query] [--root dir] [--kind K] [--exported] [--json]` | Search modules, algorithms, invariants, or test cases |
+| `slice <alg-id> [root] [--root dir] [--json]` | Minimal compilation context + inherited invariants + `writeFence` |
+| `fence <alg-id> [root] [--root dir] [--json]` | Output writable file allowlist for an algorithm |
+| `impact <node-id> [root] [--root dir] [--json]` | Compute downstream affected modules, algorithms, and `[TC-xxx]` |
+| `plan [root] [--root dir] [--json]` | Compute topological compilation levels |
+| `diff [root] [--root dir] [--base ref\|graph.json] [--json]` | Semantic architecture diff vs Git ref or baseline graph JSON |
+| `refs <symbol> [root] [--root dir] [--json]` | Find definitions and references for a module, algorithm, invariant, or `## Data` type |
+| `rename <old-id> <new-id> [root] [--root dir] [--dry-run] [--json]` | Atomically rename a module/algorithm, move files, and rewrite all `.gnd` links |
+| `fmt [root] [--root dir] [--check] [--json]` | Canonically format `.gnd` frontmatter, `depends`, and section spacing |
+| `graph [root] [--root dir] [--audit]` | Dump full `VccGraph` JSON |
+| `serve [root] [--root dir] [--port 4173] [--audit]` | Launch live-reloading WebUI graph visualizer |
 | `version [--json]` | Print installed VCC compiler & GND spec version |
 
 ## Version & Updating
 
-- **Bundled version**: `v0.1.1` (`gnd-spec v0.1`, Git tag `v0.1.1`)
+- **Bundled version**: `v0.2.0` (`gnd-spec v0.1`, Git tag `v0.2.0`)
 - **Check installed version**:
   ```bash
   node <this-skill-dir>/scripts/vcc.mjs version --json

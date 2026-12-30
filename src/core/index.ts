@@ -13,6 +13,8 @@ export * from './graph.ts';
 export * from './checker.ts';
 export * from './query.ts';
 export * from './audit.ts';
+export * from './diff.ts';
+export * from './tooling.ts';
 
 export interface CompileWorkspaceResult {
   ok: boolean;

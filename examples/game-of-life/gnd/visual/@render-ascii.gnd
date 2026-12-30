@@ -20,5 +20,5 @@ limits:
 
 ## TestSuites
 
-### Suite: `ascii` -> `tests/render-ascii.test.ts`
+### Suite: `ascii` -> `tests/render-ascii`
 - `[TC-ASC-01]` Renders framed Unicode grid: 2x2 grid with 2 live cells renders header `(live: 2)` and exact `██` / `··` cells.

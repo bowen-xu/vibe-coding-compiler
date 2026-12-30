@@ -12,5 +12,5 @@ Formats `Grid` snapshots for crisp Unicode terminal display and generates a stan
 
 ## Grounding
 - Algorithms:
-  - `export` [render-ascii](./@render-ascii.gnd.md): Renders a grid to framed Unicode blocks (`██` / `··`) for terminal inspection.
-  - `export` [render-life-html](./@render-life-html.gnd.md): Generates a self-contained playable HTML canvas seeded with an initial grid.
+  - `export` [render-ascii](./@render-ascii.gnd): Renders a grid to framed Unicode blocks (`██` / `··`) for terminal inspection.
+  - `export` [render-life-html](./@render-life-html.gnd): Generates a self-contained playable HTML canvas seeded with an initial grid.

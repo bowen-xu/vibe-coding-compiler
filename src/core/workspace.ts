@@ -3,9 +3,10 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseGndSpec } from './parser.ts';
 import type { Diagnostic, ParsedSpec } from './types.ts';
 
-const IGNORED_DIRS = new Set([
+export const IGNORED_DIRS = new Set([
   'node_modules',
   '.git',
+  '.archive',
   'dist',
   'build',
   '.vcc',
@@ -41,7 +42,7 @@ export function discoverSpecFiles(rootDir: string): string[] {
       }
       if (stat.isDirectory()) {
         walk(full);
-      } else if (entry.endsWith('.gnd.md')) {
+      } else if (entry.endsWith('.gnd')) {
         found.push(full);
       }
     }
@@ -56,20 +57,22 @@ export function resolveSpecLink(fromFilePath: string, link: string): string {
   return resolve(dirname(fromFilePath), cleanLink);
 }
 
-export function loadWorkspaceSpecs(rootDir: string): {
+export function loadSpecsFromEntries(
+  rootDir: string,
+  entries: Array<{ relPath: string; content: string }>,
+): {
   rootDir: string;
   specs: ParsedSpec[];
   diagnostics: Diagnostic[];
 } {
   const absRoot = resolve(rootDir);
-  const files = discoverSpecFiles(absRoot);
   const specs: ParsedSpec[] = [];
   const diagnostics: Diagnostic[] = [];
 
-  for (const filePath of files) {
-    const relPath = toPosixPath(relative(absRoot, filePath));
-    const content = readFileSync(filePath, 'utf8');
-    const parsed = parseGndSpec(content, filePath, relPath);
+  for (const entry of entries) {
+    const relPath = toPosixPath(entry.relPath);
+    const filePath = resolve(absRoot, relPath);
+    const parsed = parseGndSpec(entry.content, filePath, relPath);
     diagnostics.push(...parsed.diagnostics);
     if (parsed.spec && parsed.spec.id) {
       specs.push(parsed.spec);
@@ -77,6 +80,20 @@ export function loadWorkspaceSpecs(rootDir: string): {
   }
 
   return { rootDir: absRoot, specs, diagnostics };
+}
+
+export function loadWorkspaceSpecs(rootDir: string): {
+  rootDir: string;
+  specs: ParsedSpec[];
+  diagnostics: Diagnostic[];
+} {
+  const absRoot = resolve(rootDir);
+  const files = discoverSpecFiles(absRoot);
+  const entries = files.map((filePath) => ({
+    relPath: toPosixPath(relative(absRoot, filePath)),
+    content: readFileSync(filePath, 'utf8'),
+  }));
+  return loadSpecsFromEntries(absRoot, entries);
 }
 
 export function fileExists(absPath: string): boolean {

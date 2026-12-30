@@ -22,6 +22,6 @@ limits:
 
 ## TestSuites
 
-### Suite: `ingest` -> `tests/parse-series.test.ts`
+### Suite: `ingest` -> `tests/parse-series`
 - `[TC-CSV-01]` Parses headered CSV: Skips header line and extracts finite `{ label, value }` points in order.
 - `[TC-CSV-02]` Filters malformed rows: Drops blank lines, `NaN`, `Infinity`, and non-numeric values safely.

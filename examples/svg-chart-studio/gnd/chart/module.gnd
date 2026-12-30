@@ -14,4 +14,4 @@ Computes series statistics (mean, peak) and renders a publication-grade dark-sla
 
 ## Grounding
 - Algorithms:
-  - `export` [render-svg-chart](./@render-svg-chart.gnd.md): Renders a styled 760x380 SVG chart with bars, trend polyline, mean dashed line, and summary badges.
+  - `export` [render-svg-chart](./@render-svg-chart.gnd): Renders a styled 760x380 SVG chart with bars, trend polyline, mean dashed line, and summary badges.

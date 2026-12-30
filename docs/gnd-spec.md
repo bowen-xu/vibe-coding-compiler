@@ -1,10 +1,10 @@
 # GND Language Specification (v0.1)
 
-This document defines the syntax, static semantics, test contracts, and deterministic checking rules for **GND (Grounded Natural Description Language)** specification files (`.gnd.md`), compiled by **Vibe Coding Compiler (VCC)** via the formal Peggy grammar in [grammar/gnd.peggy](../grammar/gnd.peggy).
+This document defines the syntax, static semantics, test contracts, and deterministic checking rules for **GND (Grounded Natural Description Language)** specification files (`.gnd`), compiled by **Vibe Coding Compiler (VCC)** via the formal Peggy grammar in [grammar/gnd.peggy](../grammar/gnd.peggy).
 
-This specification is designed to be read by both **human architects** and **LLM coding agents**. Coding agents must follow these rules strictly when authoring `.gnd.md` documents and compiling them into target code; non-compliant specifications are rejected by `vcc check` for automated revision.
+This specification is designed to be read by both **human architects** and **LLM coding agents**. Coding agents must treat `.gnd` files as **first-class source code—never disposable design docs**: always inspect existing architecture (`vcc overview`) before editing, evolve incrementally, disclose renames or deletions explicitly, and review structural changes with `vcc diff`. Non-compliant specifications are rejected by `vcc check` for automated revision.
 
-> **Compilation Boundary**: Specification authoring, validation (`vcc check`), graph querying, and visualization (`vcc serve`) operate strictly on `.gnd.md` files. Coding agents must **only compile or generate target source code and test code when the user explicitly invokes `vcc build` (or `/vcc-build`)**.
+> **Compilation Boundary**: Specification authoring, validation (`vcc check`), graph querying, refactoring (`vcc rename`, `vcc fmt`, `vcc diff`, `vcc refs`), and visualization (`vcc serve`) operate strictly on `.gnd` files. Coding agents must **only compile or generate target source code and test code when the user explicitly invokes `vcc build` (or `/vcc-build`)**.
 
 ---
 
@@ -37,20 +37,20 @@ GND defines exactly two first-class specification kinds, declared via the `kind`
 
 ## 2. File Naming & Directory Conventions
 
-- **File extension**: All GND specifications must use the `.gnd.md` suffix.
-- **Required Root Architecture File (`arch.gnd.md`)**:
-  - Every GND project **must contain exactly one `arch.gnd.md`** serving as the root `module` (`kind: module`).
-  - `arch.gnd.md` **must declare the project's default target programming `language`** in frontmatter (e.g., `language: typescript`, `language: python`, `language: go`, `language: rust`).
-  - All other `.gnd.md` files (child `module`s and `algorithm`s) **inherit `language` top-down** from `arch.gnd.md` through their ancestor chain, and may optionally declare `language: <override>` in frontmatter to override the target language for a specific submodule subtree or algorithm.
-  - Every non-root `module` must be reachable from `arch.gnd.md` via `## Grounding -> Submodules` (no detached orphan modules).
-- **Required Algorithm Filename Prefix (`@<algorithm-name>.gnd.md`)**:
-  - Every `algorithm` (`kind: algorithm`) specification file **must have a filename starting with `@`** (e.g., `@run-turn.gnd.md`, `@dispatch-tools.gnd.md`).
-  - `vcc check` enforces this rule deterministically via `ERR_ALGORITHM_FILENAME`. Using `@` visually distinguishes executable algorithms from `arch.gnd.md` / `module.gnd.md`, groups algorithms cleanly at the top of each module directory, and remains valid across Windows, macOS, Linux, Git, shells, and Markdown.
+- **File extension**: All GND specifications must use the `.gnd` suffix (optionally pair with `.gitattributes`: `*.gnd linguist-language=Markdown` so GitHub and editors retain Markdown syntax highlighting while signaling first-class source code).
+- **Required Root Architecture File (`arch.gnd`)**:
+  - Every GND project **must contain exactly one `arch.gnd`** serving as the root `module` (`kind: module`).
+  - `arch.gnd` **must declare the project's default target programming `language`** in frontmatter (e.g., `language: typescript`, `language: python`, `language: go`, `language: rust`).
+  - All other `.gnd` files (child `module`s and `algorithm`s) **inherit `language` top-down** from `arch.gnd` through their ancestor chain, and may optionally declare `language: <override>` in frontmatter to override the target language for a specific submodule subtree or algorithm.
+  - Every non-root `module` must be reachable from `arch.gnd` via `## Grounding -> Submodules` (no detached orphan modules).
+- **Required Algorithm Filename Prefix (`@<algorithm-name>.gnd`)**:
+  - Every `algorithm` (`kind: algorithm`) specification file **must have a filename starting with `@`** (e.g., `@run-turn.gnd`, `@dispatch-tools.gnd`).
+  - `vcc check` enforces this rule deterministically via `ERR_ALGORITHM_FILENAME`. Using `@` visually distinguishes executable algorithms from `arch.gnd` / `module.gnd`, groups algorithms cleanly at the top of each module directory, and remains valid across Windows, macOS, Linux, Git, shells, and Markdown.
 - **Recommended isomorphic layout**: Directory nesting mirrors the `module` hierarchy:
-  - The root architecture lives at `arch.gnd.md`.
-  - Each child `module` lives in its own directory with `module.gnd.md` as its specification file.
-  - Algorithms owned by a module live in the same directory as `@<algorithm-name>.gnd.md`.
-  - Child modules live in subdirectories (`<submodule-name>/module.gnd.md`).
+  - The root architecture lives at `arch.gnd`.
+  - Each child `module` lives in its own directory with `module.gnd` as its specification file.
+  - Algorithms owned by a module live in the same directory as `@<algorithm-name>.gnd`.
+  - Child modules live in subdirectories (`<submodule-name>/module.gnd`).
 - **Semantic anchors**: Tools treat Frontmatter `id`, `module`, and standard Markdown relative links as the authoritative semantic graph.
 
 ---
@@ -85,7 +85,7 @@ Semantic blocks use level-2 Markdown headings (`##`):
 | `## Grounding` | Yes | Declares how this module decomposes and grounds into `Submodules` and/or `Algorithms`. All references must use standard Markdown relative links. Each item under `Algorithms` must be prefixed with `` `export` `` (public boundary) or `` `internal` `` (module-private). |
 | `## TestSuites` | No | Optional module-level integration tests using the exact same syntax as `algorithm` `## TestSuites`. |
 
-### 3.3 Example `module` (`core/module.gnd.md`)
+### 3.3 Example `module` (`core/module.gnd`)
 
 ```markdown
 ---
@@ -113,14 +113,14 @@ Drives the core agentic scheduling loop, streaming event dispatch, and tool orch
 
 ## Grounding
 - Submodules:
-  - [context](./context/module.gnd.md): Token budget accounting and history compaction.
+  - [context](./context/module.gnd): Token budget accounting and history compaction.
 - Algorithms:
-  - `export` [run-turn](./@run-turn.gnd.md): Executes the main model-sampling and tool-feedback turn loop.
-  - `internal` [dispatch-tools](./@dispatch-tools.gnd.md): Validates, authorizes, and executes tool call batches.
+  - `export` [run-turn](./@run-turn.gnd): Executes the main model-sampling and tool-feedback turn loop.
+  - `internal` [dispatch-tools](./@dispatch-tools.gnd): Validates, authorizes, and executes tool call batches.
 
 ## TestSuites
 
-### Suite: `core-integration` -> `tests/core/core.integration.test.ts`
+### Suite: `core-integration` -> `tests/core/core.integration`
 - `[TC-CORE-01]` Minimal closed loop: With a mock provider and one read-only tool and zero extensions, completes a 2-step turn and emits ordered events.
 ```
 
@@ -136,7 +136,7 @@ kind: algorithm               # Required. Literal "algorithm".
 id: zener/core/run-turn       # Required. Globally unique identifier.
 module: zener/core            # Required. Owning module ID.
 target: src/core/run-turn     # Required. Logical target path (extension auto-derived from effective language, or explicit).
-language: rust                # Optional. Inherits from owning module / arch.gnd.md if omitted.
+language: rust                # Optional. Inherits from owning module / arch.gnd if omitted.
 recursive: false              # Optional. Must be true if self-recursion is intentional.
 limits:                       # Optional. Triggers split guidance when exceeded.
   maxLines: 180
@@ -149,7 +149,7 @@ limits:                       # Optional. Triggers split guidance when exceeded.
 | --- | --- | --- |
 | `## Signature` | Yes | Declares `Input`, `Output`, and `Effects` (observable side effects). |
 | `## Invariants` | No | Local invariants and edge-case rules (`[INV-xxx]`), combined with all inherited ancestor module invariants. |
-| `## Steps` | Yes | Organizes executable operations (sequence, branching, loops, concurrency/cancellation, error handling, rollback). **Nested calls to other algorithms must use standard Markdown relative links `[name](./@path.gnd.md)`** so the compiler builds an exact call graph. |
+| `## Steps` | Yes | Organizes executable operations (sequence, branching, loops, concurrency/cancellation, error handling, rollback). **Nested calls to other algorithms must use standard Markdown relative links `[name](./@path.gnd)`** so the compiler builds an exact call graph. |
 | `## TestSuites` | **Yes** | Declares mandatory test suites and 1:1 test cases verifying this algorithm. |
 
 ### 4.3 Language-Agnostic Pseudo-Code & Abstract Types
@@ -160,12 +160,12 @@ GND is an **upper-level, target-language-agnostic specification language**. Whil
   - Scalars: `Bool`, `Int`, `Float`, `Number`, `String`, `Bytes`, `Void`, `Any`
   - Composites: `List<T>`, `Map<K, V>`, `Set<T>`, `Optional<T>`, `Tuple<A, B>`, `Record { field: Type }`, `Union(A | B)`, `Result<T, E>`, `Stream<T>`, `Async<T>`
 - **Language-Agnostic Steps (Structured Pseudo-Code)**:
-  - Express operations using universal control flow and semantics (`for each`, `while`, `if / else`, `filter finite numbers`, `clamp to [min, max]`, `escape HTML`, `fail(ERROR_CODE)`, `call [helper](./helper.gnd.md)`).
-  - **Avoid target-specific syntax or runtime APIs** (e.g., do not write `Promise<T>`, `Number.isFinite`, `math.isfinite`, `list[T]`, `dict[K, V]`, `boolean[][]`, `Record<K, V>`, `===`, `std::`, or `statistics.median`). `vcc check` emits `WARN_LANGUAGE_LEAKAGE` when target-language syntax leaks into specs.
-- **Extension-Free Logical `target` Paths**:
-  - Algorithms may omit the file extension in `target` (e.g., `target: src/chart/render-svg-chart`); VCC derives the physical target path from the effective `language` (`typescript` -> `.ts`, `javascript` -> `.js`, `python` -> snake_case `.py`, `go` -> snake_case `.go`, `rust` -> snake_case `.rs`). Explicit file extensions are also supported when needed.
+  - Express operations using universal control flow and semantics (`for each`, `while`, `if / else`, `filter finite numbers`, `clamp to [min, max]`, `escape HTML`, `fail(ERROR_CODE)`, `call [helper](./@helper.gnd)`).
+  - **Avoid target-specific syntax or runtime APIs** (e.g., do not write `Promise<T>`, `await`, `throw`, `try/catch`, `AbortSignal`, `Date.now()`, `new Map()`, `RangeError`, `Number.isFinite`, `math.isfinite`, `list[T]`, `dict[K, V]`, `boolean[][]`, `Record<K, V>`, `===`, `std::`, or `statistics.median`). `vcc check` emits `WARN_LANGUAGE_LEAKAGE` when target-language syntax or runtime idioms leak into specs.
+- **Extension-Free Logical `target` & `TestSuite` Paths**:
+  - Algorithms and `### Suite:` targets should omit target-language file extensions (e.g., `target: src/chart/render-svg-chart` and `### Suite: \`core-flow\` -> \`tests/core/run-turn.flow\``). VCC derives physical file paths from each node's effective `language` (`typescript` -> `.ts` / `.test.ts`, `javascript` -> `.js` / `.test.js`, `python` -> snake_case `.py` / `test_<snake>.py`, `go` -> snake_case `.go` / `_test.go`, `rust` -> snake_case `.rs` / `_test.rs`). Hardcoding a target-language extension in `### Suite:` triggers `WARN_LANGUAGE_LEAKAGE`.
 
-### 4.4 Example `algorithm` (`core/@run-turn.gnd.md`)
+### 4.4 Example `algorithm` (`core/@run-turn.gnd`)
 
 ```markdown
 ---
@@ -191,20 +191,20 @@ limits:
 2. Loop until a terminal `TurnResult` is returned:
    - If `cancelSignal` is aborted -> emit `turn_canceled` and return `canceled`.
    - If `step >= maxSteps` -> emit `turn_failed(BUDGET_EXCEEDED)` and return `failed`.
-   - Increment `step` and call [context/prepare-window](./context/@prepare-window.gnd.md) to build a budget-compliant `window`.
+   - Increment `step` and call [context/prepare-window](./context/@prepare-window.gnd) to build a budget-compliant `window`.
    - Stream chunks from `provider.stream(window, cancelSignal)`:
      - Forward text and reasoning deltas as events in real time.
      - Append tool invocation requests to `pendingCalls`.
    - If `pendingCalls` is empty -> append assistant message to `state`, emit `turn_completed`, and return `completed`.
-   - Else -> call internal algorithm [dispatch-tools](./@dispatch-tools.gnd.md), append results to `state` in original call order, and continue the loop.
+   - Else -> call internal algorithm [dispatch-tools](./@dispatch-tools.gnd), append results to `state` in original call order, and continue the loop.
 
 ## TestSuites
 
-### Suite: `core-flow` -> `tests/core/run-turn.flow.test.ts`
+### Suite: `core-flow` -> `tests/core/run-turn.flow`
 - `[TC-TURN-01]` Single-step text completion: Model streams text with no tool calls -> completes in 1 step with ordered `text_delta* -> turn_completed` events.
 - `[TC-TURN-02]` Multi-step tool feedback: Step 1 emits 2 tool calls and step 2 produces the final answer -> tool results are appended in original order and turn returns `completed` after 2 steps.
 
-### Suite: `abort-and-error` -> `tests/core/run-turn.error.test.ts`
+### Suite: `abort-and-error` -> `tests/core/run-turn.error`
 - `[TC-TURN-03]` Mid-stream abort: `cancelSignal` fires during streaming -> stream stops immediately, returns `canceled`, and leaves no partial tool results in `state`.
 - `[TC-TURN-04]` Step budget exceeded: Model keeps requesting tools beyond `maxSteps` -> halts exactly at budget limit and returns `failed(BUDGET_EXCEEDED)`.
 - `[TC-TURN-05]` Tool failure feedback: A tool raises an error -> error is captured as a structured tool result and fed back to the model without crashing the loop.
@@ -234,20 +234,23 @@ limits:
 ## 6. Static Semantics: Grounding, Inheritance & Visibility
 
 1. **Single Root Architecture & Language Inheritance**:
-   - Every GND workspace must contain exactly one `arch.gnd.md` (`kind: module`) declaring `language`.
-   - `arch.gnd.md` cannot be nested inside another module, and all other modules must descend from it (no orphan modules).
-   - `language` inherits top-down (`arch.gnd.md` -> descendant `module` -> `algorithm`), with local frontmatter `language` overriding for its node (and subtree if declared on a `module`).
+   - Every GND workspace must contain exactly one `arch.gnd` (`kind: module`) declaring `language`.
+   - `arch.gnd` cannot be nested inside another module, and all other modules must descend from it (no orphan modules).
+   - `language` inherits top-down (`arch.gnd` -> descendant `module` -> `algorithm`), with local frontmatter `language` overriding for its node (and subtree if declared on a `module`).
 2. **Grounding Completeness**:
    - Every `module` must declare at least one `Submodule` or `Algorithm` under `## Grounding` (no empty leaf modules).
-   - Every `algorithm` file must be registered under `## Grounding -> Algorithms` in its owning `module.gnd.md` (no orphan algorithms).
-2. **Top-Down Invariant Inheritance**:
+   - Every `algorithm` file must start with `@` (`@<name>.gnd`) and be registered under `## Grounding -> Algorithms` in its owning `module.gnd` (no orphan algorithms).
+3. **Top-Down Invariant Inheritance**:
    - The effective invariant set for any `algorithm` is the union of all `Invariants` along its ancestor chain (`root module -> ... -> owning module -> algorithm`). Lower nodes cannot waive ancestor invariants.
-3. **Nested Algorithm Call Visibility Matrix**:
+4. **Nested Algorithm Call Visibility Matrix**:
    When algorithm `A` (owned by `module M`) calls algorithm `B` (owned by `module N`) in `## Steps`:
    - `N == M` (same module): allowed to call both `export` and `internal` algorithms.
    - `N` is a direct child module of `M`: allowed to call `export` algorithms of `N` only (`internal` is forbidden).
    - `N` is listed in `M.depends`: allowed to call `export` algorithms of `N` only (`internal` is forbidden).
    - All other calls: **illegal** and rejected by `vcc check`.
-4. **Acyclicity**:
+5. **Cross-Module Type Reference Validation**:
+   - Custom types referenced inside `## Data` or `## Signature` (`Input` / `Output`) are checked against the owning module's `## Data`, allowed `depends` / direct child modules' `export` types, and the built-in abstract GND type vocabulary.
+   - Referencing a type declared in a module outside `depends` triggers `ERR_TYPE_DEPENDENCY_VIOLATION`; referencing an `internal` type across a module boundary triggers `ERR_TYPE_VISIBILITY_VIOLATION`; referencing an undeclared type triggers `WARN_UNKNOWN_TYPE`.
+6. **Acyclicity**:
    - The `module` dependency graph must be a Directed Acyclic Graph (DAG).
    - Algorithm call cycles are forbidden by default unless `recursive: true` is explicitly declared on a self-recursive algorithm.

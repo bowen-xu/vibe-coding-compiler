@@ -18,6 +18,6 @@ limits:
 
 ## TestSuites
 
-### Suite: `theme` -> `tests/get-theme-css.test.ts`
+### Suite: `theme` -> `tests/get-theme-css`
 - `[TC-THM-01]` Midnight theme CSS: Returns dark background variables and `.slide.active` rules without external URLs.
 - `[TC-THM-02]` Paper theme CSS: Returns distinct light palette variables for `paper`.

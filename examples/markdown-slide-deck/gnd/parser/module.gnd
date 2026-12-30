@@ -13,4 +13,4 @@ Parses `---`-delimited Markdown text into structured slide objects (title, subti
 
 ## Grounding
 - Algorithms:
-  - `export` [parse-slides](./@parse-slides.gnd.md): Splits raw Markdown into an ordered array of `Slide` objects.
+  - `export` [parse-slides](./@parse-slides.gnd): Splits raw Markdown into an ordered array of `Slide` objects.

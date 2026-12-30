@@ -23,6 +23,6 @@ limits:
 
 ## TestSuites
 
-### Suite: `neighbors` -> `tests/count-neighbors.test.ts`
+### Suite: `neighbors` -> `tests/count-neighbors`
 - `[TC-NBR-01]` Interior cell count: Center cell surrounded by 3 live cells -> returns `3`.
 - `[TC-NBR-02]` Toroidal edge wrap: Corner cell `(0, 0)` sees live cells on opposite edges `(rows-1, cols-1)` -> wraps accurately.

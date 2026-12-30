@@ -1,29 +1,29 @@
 # Vibe Coding Compiler (VCC) & GND Language
 
-> **Current Release:** `v0.1.2` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
+> **Current Release:** `v0.2.0` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
 
-**Vibe Coding Compiler (VCC)** is a deterministic compiler toolchain, graph engine, and interactive WebUI for **GND (Grounded Natural Description Language, `.gnd.md`)**—a Markdown-based formal specification language designed to keep human architects firmly in control of LLM-driven development ("vibe coding").
+**Vibe Coding Compiler (VCC)** is a deterministic compiler toolchain, graph engine, language tooling suite, and interactive WebUI for **GND (Grounded Natural Description Language, `.gnd`)**—a Markdown-compatible formal specification language designed to keep human architects firmly in control of LLM-driven development ("vibe coding").
 
-Instead of letting coding agents drift across a codebase through ad-hoc chat prompts, GND establishes a **hierarchical, machine-verifiable specification tree** where developers control architecture at every level of abstraction—from `arch.gnd.md` and nested `module`s down to executable `algorithm`s and 1:1 `[TC-xxx]` test cases—while VCC's formal Peggy PEG grammar and graph tooling constrain how coding agents navigate, generate, and verify target code.
+Instead of letting coding agents drift across a codebase through ad-hoc chat prompts, GND establishes a **hierarchical, machine-verifiable specification tree** where developers control architecture at every level of abstraction—from `arch.gnd` and nested `module`s down to `@`-prefixed executable `algorithm`s and 1:1 `[TC-xxx]` test cases—while VCC's formal Peggy PEG grammar and graph tooling constrain how coding agents navigate, refactor, generate, and verify target code.
 
 ---
 
 ## Architecture & Compilation Pipeline
 
-VCC turns human-authored **GND (`.gnd.md`)** specifications into verified target code through four clear stages:
+VCC turns human-authored **GND (`.gnd`)** specifications into verified target code through four clear stages:
 
 ![VCC Compilation Pipeline](docs/vcc-pipeline.svg)
 
 ### How the Pieces Fit Together
 
-1. **GND (`.gnd.md`)** is the human-readable source of truth:
-   - Every project has exactly one root **`arch.gnd.md`** (`kind: module`) declaring the default target `language` and top-level `Invariants`.
-   - **`module`** nodes decompose responsibilities recursively and enforce `export` vs. `internal` encapsulation and acyclic `depends` allowlists.
-   - **`algorithm`** nodes ground modules onto concrete executable operations, may nest/call other visible algorithms, inherit ancestor invariants and `language` (with optional local override), and **must** define 1:1 `TestSuites` and `[TC-xxx]` test cases.
-2. **VCC (`vcc`)** is the deterministic compiler & graph engine:
-   - Parses `.gnd.md` using a zero-runtime-dependency **Peggy PEG parser** (`grammar/gnd.peggy`)—no fragile regex hacks.
-   - Builds **`VccGraph`** to power both the live **WebUI visualizer** (`vcc serve`) and **6 agent graph tools** (`overview`, `search`, `slice`, `impact`, `plan`, `fence`).
-   - Rejects malformed specs (`vcc check`) and reverse-audits generated code (`vcc audit`) for unauthorized cross-module `import`s, `maxLines` bloat (`ERR_SPLIT_REQUIRED`), and missing/skipped/shallow `[TC-xxx]` tests.
+1. **GND (`.gnd`)** is the human-readable source of truth (first-class source code, never disposable design docs):
+   - Every project has exactly one root **`arch.gnd`** (`kind: module`) declaring the default target `language` and top-level `Invariants`.
+   - **`module`** nodes (`module.gnd`) decompose responsibilities recursively and enforce `export` vs. `internal` encapsulation and acyclic `depends` allowlists.
+   - **`algorithm`** nodes (`@<name>.gnd`) ground modules onto concrete executable operations, may nest/call other visible algorithms, inherit ancestor invariants and `language` (with optional local override), and **must** define 1:1 `TestSuites` and `[TC-xxx]` test cases.
+2. **VCC (`vcc`)** is the deterministic compiler, graph engine & language tooling suite:
+   - Parses `.gnd` using a zero-runtime-dependency **Peggy PEG parser** (`grammar/gnd.peggy`)—no fragile regex hacks.
+   - Builds **`VccGraph`** to power the live **WebUI visualizer** (`vcc serve`), **6 agent graph tools** (`overview`, `search`, `slice`, `impact`, `plan`, `fence`), and **4 standard language tools** (`diff`, `refs`, `rename`, `fmt`) with uniform `--root <dir>` support.
+   - Rejects malformed specs, illegal cross-module calls/types, and language leakage (`vcc check`), and reverse-audits generated code (`vcc audit`) for unauthorized cross-module `import`s, `maxLines` bloat (`ERR_SPLIT_REQUIRED`), and missing/skipped/shallow `[TC-xxx]` tests.
 3. **Agent Skills (`vcc`, `vcc-build`, `vcc-log`)** turn any coding agent into a disciplined middle-end compiler without requiring a separate LLM backend or API key.
 
 ---
@@ -82,22 +82,22 @@ Expected output: current `vccVersion` & `gndSpecVersion`, `"ok": true`, and `OK:
 
 ### Updating Installed Skills
 
-- **Current version**: `v0.1.2` (`gnd-spec v0.1`, Git tag `v0.1.2`).
+- **Current version**: `v0.2.0` (`gnd-spec v0.1`, Git tag `v0.2.0`).
 - **If symlinked**: `cd "$VCC_REPO" && git pull && pnpm install && pnpm build` — all linked skills stay automatically up to date.
-- **If copied**: fetch the latest release tag (e.g., `v0.1.2`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
+- **If copied**: fetch the latest release tag (e.g., `v0.2.0`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
 
 ### Step 4 — How to Invoke the Installed Skills
 
 All skills require **explicit user invocation**:
-- **`/vcc`** (`skills/vcc/SKILL.md`): Author or refine `.gnd.md` specs (with `@`-prefixed algorithm filenames), navigate architecture via `overview` / `search` / `impact`, run `check`, or launch the WebUI (`serve`) — specification-only, never compiling target code unless `/vcc-build` is explicitly invoked.
-- **`/vcc-build`** (`skills/vcc-build/SKILL.md`): Deterministically compile validated `.gnd.md` specs into target source code and 1:1 tests following `check -> plan -> slice + writeFence -> test -> audit`.
+- **`/vcc`** (`skills/vcc/SKILL.md`): Author or refine `.gnd` specs (with `@`-prefixed algorithm filenames), navigate & refactor architecture via `overview` / `search` / `impact` / `refs` / `rename` / `diff` / `fmt`, run `check`, or launch the WebUI (`serve`) — specification-only, never compiling target code unless `/vcc-build` is explicitly invoked.
+- **`/vcc-build`** (`skills/vcc-build/SKILL.md`): Deterministically compile validated `.gnd` specs into target source code and 1:1 tests following `check -> plan -> slice + writeFence -> test -> audit`.
 - **`/vcc-log`** (`skills/vcc-log/SKILL.md`): Review the current conversation and append deduplicated VCC/GND improvement findings to [vcc-log.md](vcc-log.md).
 
 ---
 
 ## Examples
 
-Each example is authored in `.gnd.md`, compiled via `vcc-build`, audited with `vcc audit` (0 diagnostics), and includes a runnable `demo.ts` showing its real application output:
+Each example is authored in `.gnd`, compiled via `vcc-build`, audited with `vcc audit` (0 diagnostics), and includes a runnable `demo.ts` showing its real application output:
 
 - **[examples/markdown-slide-deck](examples/markdown-slide-deck/README.md)** *(TypeScript)* — Standalone Markdown-to-HTML interactive slide deck generator (`out/deck.html`) showcasing 3-module DAG dependencies (`parser` + `theme` -> `renderer`), `vcc plan`, and `vcc impact`.
 - **[examples/svg-chart-studio](examples/svg-chart-studio/README.md)** *(TypeScript + Python)* — Polyglot CSV-to-SVG chart studio (`out/chart.svg`, embedded directly in its README) showcasing `arch.gnd.md` default language inheritance paired with a Python submodule override (`language: python`).
@@ -121,8 +121,8 @@ node dist/cli.mjs serve examples/markdown-slide-deck --audit
 
 ## Documentation
 
-- [GND Language Specification (v0.1)](docs/gnd-spec.md) — The `.gnd.md` format, `arch.gnd.md` root & language inheritance, `module` & `algorithm` rules, `TestSuites` 1:1 mapping, visibility matrix, and static semantics.
+- [GND Language Specification (v0.1)](docs/gnd-spec.md) — The `.gnd` format, `arch.gnd` root & language inheritance, `module` & `@algorithm` rules, `TestSuites` 1:1 mapping, visibility & type-checking matrix, and static semantics.
 - [VCC Graph & Compiler Architecture](docs/vcc-graph-and-compiler.md) — Internal graph representation (`VccGraph`), WebUI visualization model, how LLM agents leverage the graph, and compiler architecture.
-- [Formal PEG Grammar](grammar/gnd.peggy) — Machine-readable Peggy grammar for `.gnd.md`.
+- [Formal PEG Grammar](grammar/gnd.peggy) — Machine-readable Peggy grammar for `.gnd`.
 - [Changelog](CHANGELOG.md) — Release history for VCC and GND.
 - [VCC Improvement Log](vcc-log.md) — Real-world findings curated via `vcc-log`.
