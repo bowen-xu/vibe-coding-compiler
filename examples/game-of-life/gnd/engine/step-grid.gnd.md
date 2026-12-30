@@ -2,7 +2,7 @@
 kind: algorithm
 id: game-of-life/engine/step-grid
 module: game-of-life/engine
-target: src/engine/step-grid.ts
+target: src/engine/step-grid
 limits:
   maxLines: 60
 ---
@@ -13,9 +13,11 @@ limits:
 - Effects: None (pure function).
 
 ## Steps
-1. For every cell `(r, c)` in `grid`, call internal algorithm [count-neighbors](./count-neighbors.gnd.md) to get `n`.
-2. Apply Conway's rules: live cell survives iff `n === 2 || n === 3`; dead cell becomes alive iff `n === 3`.
-3. Return a brand-new `Grid` without mutating the input `grid`.
+1. For every cell `(r, c)` in `grid`:
+   - Call internal algorithm [count-neighbors](./count-neighbors.gnd.md) to get `n`.
+   - If cell is live -> next cell is live iff `n = 2` or `n = 3`.
+   - Else (cell is dead) -> next cell is live iff `n = 3`.
+2. Return the new `Grid` without mutating the input `grid`.
 
 ## TestSuites
 

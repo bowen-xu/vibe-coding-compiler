@@ -130,7 +130,7 @@ Drives the core agentic scheduling loop, streaming event dispatch, and tool orch
 kind: algorithm               # Required. Literal "algorithm".
 id: zener/core/run-turn       # Required. Globally unique identifier.
 module: zener/core            # Required. Owning module ID.
-target: src/core/run-turn.ts  # Required. Target source file path.
+target: src/core/run-turn     # Required. Logical target path (extension auto-derived from effective language, or explicit).
 language: rust                # Optional. Inherits from owning module / arch.gnd.md if omitted.
 recursive: false              # Optional. Must be true if self-recursion is intentional.
 limits:                       # Optional. Triggers split guidance when exceeded.
@@ -147,38 +147,51 @@ limits:                       # Optional. Triggers split guidance when exceeded.
 | `## Steps` | Yes | Organizes executable operations (sequence, branching, loops, concurrency/cancellation, error handling, rollback). **Nested calls to other algorithms must use standard Markdown relative links `[name](./path.gnd.md)`** so the compiler builds an exact call graph. |
 | `## TestSuites` | **Yes** | Declares mandatory test suites and 1:1 test cases verifying this algorithm. |
 
-### 4.3 Example `algorithm` (`core/run-turn.gnd.md`)
+### 4.3 Language-Agnostic Pseudo-Code & Abstract Types
+
+GND is an **upper-level, target-language-agnostic specification language**. While `arch.gnd.md` (and optional overrides) choose the compilation backend `language`, **`## Data`, `## Signature`, and `## Steps` must remain language-agnostic pseudo-code** so specs stay clean and portable across target languages:
+
+- **Abstract Type Vocabulary**:
+  - Scalars: `Bool`, `Int`, `Float`, `Number`, `String`, `Bytes`, `Void`, `Any`
+  - Composites: `List<T>`, `Map<K, V>`, `Set<T>`, `Optional<T>`, `Tuple<A, B>`, `Record { field: Type }`, `Union(A | B)`, `Result<T, E>`, `Stream<T>`, `Async<T>`
+- **Language-Agnostic Steps (Structured Pseudo-Code)**:
+  - Express operations using universal control flow and semantics (`for each`, `while`, `if / else`, `filter finite numbers`, `clamp to [min, max]`, `escape HTML`, `fail(ERROR_CODE)`, `call [helper](./helper.gnd.md)`).
+  - **Avoid target-specific syntax or runtime APIs** (e.g., do not write `Promise<T>`, `Number.isFinite`, `math.isfinite`, `list[T]`, `dict[K, V]`, `boolean[][]`, `Record<K, V>`, `===`, `std::`, or `statistics.median`). `vcc check` emits `WARN_LANGUAGE_LEAKAGE` when target-language syntax leaks into specs.
+- **Extension-Free Logical `target` Paths**:
+  - Algorithms may omit the file extension in `target` (e.g., `target: src/chart/render-svg-chart`); VCC derives the physical target path from the effective `language` (`typescript` -> `.ts`, `javascript` -> `.js`, `python` -> snake_case `.py`, `go` -> snake_case `.go`, `rust` -> snake_case `.rs`). Explicit file extensions are also supported when needed.
+
+### 4.4 Example `algorithm` (`core/run-turn.gnd.md`)
 
 ```markdown
 ---
 kind: algorithm
 id: zener/core/run-turn
 module: zener/core
-target: src/core/run-turn.ts
+target: src/core/run-turn
 limits:
   maxLines: 180
 ---
 
 ## Signature
-- Input: `state: SessionState`, `provider: ModelProvider`, `signal: AbortSignal`, `maxSteps: number`
-- Output: `Promise<TurnResult>`
+- Input: `state: SessionState`, `provider: ModelProvider`, `cancelSignal: CancelSignal`, `maxSteps: Int`
+- Output: `Async<TurnResult>`
 - Effects: Emits structured turn events; may trigger authorized tool executions.
 
 ## Invariants
-- [INV-TURN-01] Abort immediately when `signal` is triggered without committing partial tool results to `state`.
+- [INV-TURN-01] Abort immediately when `cancelSignal` is triggered without committing partial tool results to `state`.
 - [INV-TURN-02] Never swallow tool execution failures; always feed structured error results back to the model.
 
 ## Steps
-1. Initialize `step = 0`.
-2. Repeat until a terminal `TurnResult` is returned:
-   - If `signal.aborted` -> emit `turn_canceled` and return `canceled`.
+1. Set `step = 0`.
+2. Loop until a terminal `TurnResult` is returned:
+   - If `cancelSignal` is aborted -> emit `turn_canceled` and return `canceled`.
    - If `step >= maxSteps` -> emit `turn_failed(BUDGET_EXCEEDED)` and return `failed`.
-   - Increment `step` and invoke [context/prepare-window](./context/prepare-window.gnd.md) to build a budget-compliant request window.
-   - Stream chunks from `provider.stream(window, signal)`:
+   - Increment `step` and call [context/prepare-window](./context/prepare-window.gnd.md) to build a budget-compliant `window`.
+   - Stream chunks from `provider.stream(window, cancelSignal)`:
      - Forward text and reasoning deltas as events in real time.
-     - Accumulate tool invocation requests into `pendingCalls`.
-   - If `pendingCalls` is empty -> append the assistant message to `state`, emit `turn_completed`, and return `completed`.
-   - Otherwise -> invoke internal algorithm [dispatch-tools](./dispatch-tools.gnd.md), append results to `state` in original call order, and continue the loop.
+     - Append tool invocation requests to `pendingCalls`.
+   - If `pendingCalls` is empty -> append assistant message to `state`, emit `turn_completed`, and return `completed`.
+   - Else -> call internal algorithm [dispatch-tools](./dispatch-tools.gnd.md), append results to `state` in original call order, and continue the loop.
 
 ## TestSuites
 
@@ -187,9 +200,9 @@ limits:
 - `[TC-TURN-02]` Multi-step tool feedback: Step 1 emits 2 tool calls and step 2 produces the final answer -> tool results are appended in original order and turn returns `completed` after 2 steps.
 
 ### Suite: `abort-and-error` -> `tests/core/run-turn.error.test.ts`
-- `[TC-TURN-03]` Mid-stream abort: `AbortSignal` fires during streaming -> stream stops immediately, returns `canceled`, and leaves no partial tool results in `state`.
+- `[TC-TURN-03]` Mid-stream abort: `cancelSignal` fires during streaming -> stream stops immediately, returns `canceled`, and leaves no partial tool results in `state`.
 - `[TC-TURN-04]` Step budget exceeded: Model keeps requesting tools beyond `maxSteps` -> halts exactly at budget limit and returns `failed(BUDGET_EXCEEDED)`.
-- `[TC-TURN-05]` Tool failure feedback: A tool throws an exception -> error is captured as a structured tool result and fed back to the model without crashing the loop.
+- `[TC-TURN-05]` Tool failure feedback: A tool raises an error -> error is captured as a structured tool result and fed back to the model without crashing the loop.
 ```
 
 ---

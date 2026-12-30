@@ -9,7 +9,7 @@ Parses `---`-delimited Markdown text into structured slide objects (title, subti
 - Non-Goal: Must not emit raw HTML strings or CSS styles.
 
 ## Data
-- `export` `Slide`: `{ title: string; subtitle?: string; bullets: string[]; paragraphs: string[] }`.
+- `export` `Slide`: `Record { title: String, subtitle: Optional<String>, bullets: List<String>, paragraphs: List<String> }`.
 
 ## Grounding
 - Algorithms:

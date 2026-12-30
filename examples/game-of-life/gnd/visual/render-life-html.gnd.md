@@ -2,14 +2,14 @@
 kind: algorithm
 id: game-of-life/visual/render-life-html
 module: game-of-life/visual
-target: src/visual/render-life-html.ts
+target: src/visual/render-life-html
 limits:
   maxLines: 120
 ---
 
 ## Signature
-- Input: `initialGrid: Grid`, `title: string`
-- Output: `string` (standalone HTML document)
+- Input: `initialGrid: Grid`, `title: String`
+- Output: `String` (standalone HTML document)
 - Effects: None (pure function).
 
 ## Steps

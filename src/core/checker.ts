@@ -1,5 +1,52 @@
 import type { Diagnostic, VccGraph } from './types.ts';
 
+interface LeakageRule {
+  pattern: RegExp;
+  label: string;
+  suggestion: string;
+}
+
+const LANGUAGE_LEAKAGE_RULES: LeakageRule[] = [
+  { pattern: /\bPromise\s*</, label: 'Promise<T>', suggestion: 'Use abstract "Async<T>" or note async in Effects.' },
+  { pattern: /\bNumber\.(?:isFinite|isInteger|isNaN)\b/, label: 'Number.is*()', suggestion: 'Use language-agnostic phrasing like "is finite" or "is integer".' },
+  { pattern: /\bmath\.(?:isfinite|ceil|floor|isnan)\b/, label: 'math.*()', suggestion: 'Use language-agnostic math wording like "is finite", "ceil(...)", or "floor(...)".' },
+  { pattern: /\bstatistics\.\w+\b/, label: 'statistics.*()', suggestion: 'Describe the statistical operation directly (e.g., "median of clean").' },
+  { pattern: /\bArray\.(?:from|isArray)\b/, label: 'Array.*()', suggestion: 'Use abstract list operations in pseudo-code.' },
+  { pattern: /\bRecord\s*</, label: 'Record<K, V>', suggestion: 'Use abstract "Map<K, V>" in GND specs.' },
+  { pattern: /\b(?:boolean|string|number)\[\]/, label: 'primitive[]', suggestion: 'Use abstract "List<Bool>", "List<String>", or "List<Number>".' },
+  { pattern: /\blist\s*\[/, label: 'list[T]', suggestion: 'Use abstract "List<T>".' },
+  { pattern: /\bdict\s*\[|\bdict\b(?=\s+with|\s*$)/, label: 'dict', suggestion: 'Use abstract "Map<K, V>" or "Record { ... }".' },
+  { pattern: /\b(?:str|float)\b(?=\s*[,)\]|]|$)/, label: 'Python scalar type (str/float)', suggestion: 'Use abstract "String" / "Float" / "Number".' },
+  { pattern: /===|!==/, label: '=== / !==', suggestion: 'Use language-agnostic "=" / "!=" or "equals" in pseudo-code.' },
+  { pattern: /\b(?:std::|Vec<|async fn|nullptr|console\.log)\b/, label: 'target-specific syntax', suggestion: 'Replace with language-agnostic pseudo-code.' },
+];
+
+function stripFencedCode(text: string): string {
+  return text.replace(/```[\s\S]*?```/g, '');
+}
+
+function checkLanguageLeakage(
+  text: string,
+  nodeId: string,
+  file: string,
+  sectionLabel: string,
+  diagnostics: Diagnostic[],
+): void {
+  const cleaned = stripFencedCode(text);
+  for (const rule of LANGUAGE_LEAKAGE_RULES) {
+    const match = cleaned.match(rule.pattern);
+    if (!match) continue;
+    diagnostics.push({
+      code: 'WARN_LANGUAGE_LEAKAGE',
+      severity: 'warning',
+      nodeId,
+      file,
+      message: `Target-language construct "${match[0]}" (${rule.label}) found in ${sectionLabel} of "${nodeId}". GND specs should remain language-agnostic.`,
+      hint: rule.suggestion,
+    });
+  }
+}
+
 function findCycles(nodes: string[], adjacency: Map<string, string[]>): string[][] {
   const color = new Map<string, 0 | 1 | 2>();
   const stack: string[] = [];
@@ -303,7 +350,23 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     }
   }
 
-  // 8. Recompute node health from diagnostics
+  // 8. Language-agnostic pseudo-code leakage checks
+  for (const mod of Object.values(graph.modules)) {
+    const dataText = mod.data.map((d) => `${d.name}: ${d.description}`).join('\n');
+    if (dataText) {
+      checkLanguageLeakage(dataText, mod.id, mod.relPath, '## Data', diagnostics);
+    }
+  }
+  for (const alg of Object.values(graph.algorithms)) {
+    if (alg.signature.raw) {
+      checkLanguageLeakage(alg.signature.raw, alg.id, alg.relPath, '## Signature', diagnostics);
+    }
+    if (alg.stepsRaw) {
+      checkLanguageLeakage(alg.stepsRaw, alg.id, alg.relPath, '## Steps', diagnostics);
+    }
+  }
+
+  // 9. Recompute node health from diagnostics
   for (const mod of Object.values(graph.modules)) mod.health = 'healthy';
   for (const alg of Object.values(graph.algorithms)) alg.health = 'healthy';
 

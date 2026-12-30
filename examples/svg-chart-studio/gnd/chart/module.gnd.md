@@ -10,7 +10,7 @@ Computes series statistics (mean, peak) and renders a publication-grade dark-sla
 - Non-Goal: Must not require matplotlib, Pillow, or external fonts.
 
 ## Data
-- `export` `ChartPoint`: `dict` with keys `label` (str) and `value` (float).
+- `export` `ChartPoint`: `Record { label: String, value: Number }`.
 
 ## Grounding
 - Algorithms:

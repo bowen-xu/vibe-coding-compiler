@@ -11,7 +11,7 @@ Evolves a 2D boolean cellular grid one generation at a time under Conway's B3/S2
 - Non-Goal: Must not emit terminal strings, ANSI codes, or HTML markup.
 
 ## Data
-- `export` `Grid`: `boolean[][]` (rectangular rows x cols matrix where `true` = live cell).
+- `export` `Grid`: `List<List<Bool>>` (rectangular `rows x cols` matrix where `true` denotes a live cell).
 
 ## Grounding
 - Algorithms:

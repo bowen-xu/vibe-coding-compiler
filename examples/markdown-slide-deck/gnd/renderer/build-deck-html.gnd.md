@@ -2,14 +2,14 @@
 kind: algorithm
 id: markdown-slide-deck/renderer/build-deck-html
 module: markdown-slide-deck/renderer
-target: src/renderer/build-deck-html.ts
+target: src/renderer/build-deck-html
 limits:
   maxLines: 110
 ---
 
 ## Signature
-- Input: `markdown: string`, `theme: ThemeName`
-- Output: `{ html: string; slideCount: number }`
+- Input: `markdown: String`, `theme: ThemeName`
+- Output: `Record { html: String, slideCount: Int }`
 - Effects: None (pure function).
 
 ## Steps
@@ -22,5 +22,5 @@ limits:
 ## TestSuites
 
 ### Suite: `renderer` -> `tests/build-deck-html.test.ts`
-- `[TC-RND-01]` Renders interactive deck: Produces standalone HTML with `slideCount === 2`, theme CSS, and keyboard navigation script.
+- `[TC-RND-01]` Renders interactive deck: Produces standalone HTML with `slideCount = 2`, theme CSS, and keyboard navigation script.
 - `[TC-RND-02]` Escapes HTML injection: Input containing `<script>alert(1)</script>` is escaped as `&lt;script&gt;` and never emitted raw.

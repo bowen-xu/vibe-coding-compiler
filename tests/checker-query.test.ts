@@ -344,16 +344,108 @@ language: rust
     // Implicit TestSuite target paths respect effective language
     assert.equal(
       validRes.graph.testSuites['proj/py-sub/infer::suite:infer']?.target,
-      'tests/proj/py-sub/infer_infer_test.py',
+      'tests/proj/py_sub/infer_infer_test.py',
     );
     assert.equal(
       validRes.graph.testSuites['proj/py-sub/fast-kernel::suite:kernel']?.target,
-      'tests/proj/py-sub/fast-kernel_kernel_test.rs',
+      'tests/proj/py_sub/fast_kernel_kernel_test.rs',
     );
 
     // Slice carries effective language
     const rsSlice = sliceAlgorithmContext(validRes.graph, 'proj/py-sub/fast-kernel');
     assert.equal(rsSlice?.algorithm.language, 'rust');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolves extension-free logical target paths by effective language and warns on language leakage', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vcc-lang-agnostic-'));
+  try {
+    mkdirSync(join(dir, 'py'), { recursive: true });
+    writeFileSync(
+      join(dir, 'arch.gnd.md'),
+      `---
+kind: module
+id: demo
+target: src/
+language: typescript
+---
+## Responsibility
+Root.
+## Grounding
+- Submodules:
+  - [py](./py/module.gnd.md): Python submodule.
+- Algorithms:
+  - \`export\` [clean-run](./clean-run.gnd.md): Pure pseudo-code algorithm.
+`,
+    );
+    writeFileSync(
+      join(dir, 'clean-run.gnd.md'),
+      `---
+kind: algorithm
+id: demo/clean-run
+module: demo
+target: src/clean-run
+---
+## Signature
+- Input: \`items: List<Number>\`
+- Output: \`Async<Number>\`
+## Steps
+1. Filter finite numbers and sum them.
+## TestSuites
+### Suite: \`basic\` -> \`tests/clean-run.test.ts\`
+- \`[TC-1]\` Sums numbers: valid list -> sum.
+`,
+    );
+    writeFileSync(
+      join(dir, 'py', 'module.gnd.md'),
+      `---
+kind: module
+id: demo/py
+target: src/py/
+language: python
+---
+## Responsibility
+Python stats.
+## Data
+- \`export\` \`BadType\`: \`dict[str, float]\` and \`boolean[][]\`.
+## Grounding
+- Algorithms:
+  - \`export\` [leaky-fn](./leaky-fn.gnd.md): Leaks target APIs.
+`,
+    );
+    writeFileSync(
+      join(dir, 'py', 'leaky-fn.gnd.md'),
+      `---
+kind: algorithm
+id: demo/py/leaky-fn
+module: demo/py
+target: src/py/leaky-fn
+---
+## Signature
+- Input: \`xs: list[float]\`
+- Output: \`Promise<Number>\`
+## Steps
+1. Check \`Number.isFinite(x)\` and \`x === 1\`.
+## TestSuites
+### Suite: \`basic\` -> \`tests/test_leaky.py\`
+- \`[TC-2]\` Runs: xs -> result.
+`,
+    );
+
+    const res = compileWorkspace(dir);
+    assert.equal(res.ok, true);
+    // Extension-free logical target paths resolved cleanly per effective language
+    assert.equal(res.graph.algorithms['demo/clean-run']?.target, 'src/clean-run.ts');
+    assert.equal(res.graph.algorithms['demo/py/leaky-fn']?.target, 'src/py/leaky_fn.py');
+
+    // Clean node has zero warnings; leaky node triggers WARN_LANGUAGE_LEAKAGE
+    const cleanWarnings = res.diagnostics.filter((d) => d.nodeId === 'demo/clean-run');
+    assert.equal(cleanWarnings.length, 0);
+
+    const leakyWarnings = res.diagnostics.filter((d) => d.code === 'WARN_LANGUAGE_LEAKAGE');
+    assert.ok(leakyWarnings.length >= 4, `expected leakage warnings, got ${JSON.stringify(leakyWarnings)}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

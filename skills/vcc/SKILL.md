@@ -1,6 +1,6 @@
 ---
 name: vcc
-version: 0.1.0
+version: 0.1.1
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
@@ -10,7 +10,7 @@ description: >-
   specifications). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC (`v0.1.0`) — Vibe Coding Compiler & GND (`.gnd.md`) Workflow
+# VCC (`v0.1.1`) — Vibe Coding Compiler & GND (`.gnd.md`) Workflow
 
 Use this skill to design, validate, navigate, compile, and audit projects specified in **GND (Grounded Natural Description Language, `.gnd.md`)** using the bundled zero-dependency **VCC** compiler.
 
@@ -42,6 +42,7 @@ Follow these four phases in strict order. Never bypass `check`, `slice`, `writeF
    node <skill-dir>/scripts/vcc.mjs impact <node-id> <project-dir> --json
    ```
 3. For a new GND project, start top-down by creating the single required root architecture file `arch.gnd.md` (`kind: module`, declaring default `language`), then decompose into child `module.gnd.md` files, and finally ground onto concrete `<alg>.gnd.md` files with explicit `## TestSuites` and 1:1 `[TC-xxx]` test cases.
+4. **Keep GND Language-Agnostic**: Always author `## Data`, `## Signature`, and `## Steps` using language-agnostic abstract types (`List<T>`, `Map<K, V>`, `Record { ... }`, `Bool`, `Int`, `Number`, `String`, `Async<T>`) and structured pseudo-code — never leak target-language syntax or standard library APIs (`Promise<T>`, `Number.isFinite`, `math.isfinite`, `list[...]`, `dict[...]`, `boolean[][]`). Prefer extension-free logical `target` paths (e.g., `target: src/core/run-turn`) when appropriate.
 
 ### Phase 2 — Spec Compliance Gate (Reject-and-Revise Loop)
 
@@ -51,7 +52,7 @@ After creating or editing any `.gnd.md` file, run:
 node <skill-dir>/scripts/vcc.mjs check <project-dir> --json
 ```
 
-- If `ok` is `false`, fix every reported diagnostic (using the exact `code`, `file`, `line`, `nodeId`, and `hint`) and re-run `check --json` until `ok: true` with zero errors.
+- If `ok` is `false` **or** any `WARN_LANGUAGE_LEAKAGE` warning appears, fix every reported diagnostic (using the exact `code`, `file`, `line`, `nodeId`, and `hint`) and re-run `check --json` until `ok: true` with zero errors and zero language-leakage warnings.
 - Do **not** generate target source code while `vcc check` has errors.
 
 ### Phase 3 — Scoped, Topological Code Generation
@@ -113,7 +114,7 @@ node <skill-dir>/scripts/vcc.mjs serve <project-dir> --audit --port 4173
 
 ## Version & Updating
 
-- **Bundled version**: `v0.1.0` (`gnd-spec v0.1`, Git tag `v0.1.0`)
+- **Bundled version**: `v0.1.1` (`gnd-spec v0.1`, Git tag `v0.1.1`)
 - **Check installed version**:
   ```bash
   node <this-skill-dir>/scripts/vcc.mjs version --json

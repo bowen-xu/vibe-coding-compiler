@@ -2,21 +2,23 @@
 kind: algorithm
 id: svg-chart-studio/ingest/parse-series
 module: svg-chart-studio/ingest
-target: src/ingest/parse-series.ts
+target: src/ingest/parse-series
 limits:
   maxLines: 60
 ---
 
 ## Signature
-- Input: `csv: string`
-- Output: `DataPoint[]`
+- Input: `csv: String`
+- Output: `List<DataPoint>`
 - Effects: None (pure function).
 
 ## Steps
 1. Split `csv` into trimmed non-empty lines.
-2. Skip a header row if the first line's second column is not a finite number (e.g. `month,requests`).
-3. For each remaining line with `label,rawValue`, parse `Number(rawValue)`; keep only entries with non-empty `label` and `Number.isFinite(value)`.
-4. Return the ordered `DataPoint[]`.
+2. Skip the first line if its second column does not parse as a finite number (header row such as `month,requests`).
+3. For each remaining line with `label,rawValue`:
+   - Parse `rawValue` as a number.
+   - Keep the entry only if `label` is non-empty and the parsed `value` is finite.
+4. Return the ordered `List<DataPoint>`.
 
 ## TestSuites
 

@@ -10,10 +10,15 @@ import { createWebRouteResolver } from '../src/web/server.ts';
 const EXAMPLES_ROOT = resolve(import.meta.dirname, '..', 'examples');
 const SLIDE_EXAMPLE = join(EXAMPLES_ROOT, 'markdown-slide-deck');
 
-test('all three bundled examples pass full code audit (imports, maxLines, 1:1 TS + Python TestCases)', () => {
+test('all three bundled examples pass full code audit with zero errors and zero language-leakage warnings', () => {
   for (const name of ['markdown-slide-deck', 'svg-chart-studio', 'game-of-life']) {
     const res = compileWorkspace(join(EXAMPLES_ROOT, name), { audit: true });
     assert.equal(res.ok, true, `${name} failed: ${JSON.stringify(res.diagnostics, null, 2)}`);
+    assert.equal(
+      res.diagnostics.length,
+      0,
+      `${name} had unexpected diagnostics: ${JSON.stringify(res.diagnostics, null, 2)}`,
+    );
     assert.ok(res.audit?.ok, `${name} audit not ok`);
   }
 });

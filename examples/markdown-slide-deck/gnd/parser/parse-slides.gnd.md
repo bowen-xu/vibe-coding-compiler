@@ -2,25 +2,25 @@
 kind: algorithm
 id: markdown-slide-deck/parser/parse-slides
 module: markdown-slide-deck/parser
-target: src/parser/parse-slides.ts
+target: src/parser/parse-slides
 limits:
   maxLines: 80
 ---
 
 ## Signature
-- Input: `markdown: string`
-- Output: `Slide[]`
+- Input: `markdown: String`
+- Output: `List<Slide>`
 - Effects: None (pure function).
 
 ## Steps
-1. Normalize CRLF and split input on lines containing only `---` (ignoring empty trailing/leading chunks).
-2. For each slide chunk, scan non-empty lines:
-   - `# <text>` -> set `title` (if unset).
-   - `## <text>` -> set `subtitle` (if unset).
-   - `- <text>` -> append to `bullets`.
-   - Other non-empty lines -> append to `paragraphs`.
-3. Default `title` to `"Untitled Slide"` when a non-empty chunk has no `#` heading.
-4. Return the ordered `Slide[]`.
+1. Normalize line endings to LF and split `markdown` on lines containing only `---` (discarding empty chunks).
+2. For each slide chunk, scan non-empty trimmed lines:
+   - Starts with `# ` and `title` unset -> set `title` to remainder.
+   - Starts with `## ` and `subtitle` unset -> set `subtitle` to remainder.
+   - Starts with `- ` -> append remainder to `bullets`.
+   - Else -> append line to `paragraphs`.
+3. If `title` is empty, default `title` to `"Untitled Slide"`.
+4. Return the ordered `List<Slide>`.
 
 ## TestSuites
 

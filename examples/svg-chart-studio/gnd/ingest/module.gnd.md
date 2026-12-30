@@ -9,7 +9,7 @@ Parses two-column `label,value` CSV text into clean, finite numeric data points 
 - Non-Goal: Must not render SVG markup or compute chart coordinates.
 
 ## Data
-- `export` `DataPoint`: `{ label: string; value: number }`.
+- `export` `DataPoint`: `Record { label: String, value: Number }`.
 
 ## Grounding
 - Algorithms:

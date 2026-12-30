@@ -1,6 +1,6 @@
 ---
 name: vcc-build
-version: 0.1.0
+version: 0.1.1
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
@@ -10,7 +10,7 @@ description: >-
   1:1 tests). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC-Build (`v0.1.0`) — Deterministic Agent Build Driver for GND (`.gnd.md`)
+# VCC-Build (`v0.1.1`) — Deterministic Agent Build Driver for GND (`.gnd.md`)
 
 Use this skill to act as the **middle-end LLM compiler** for a **GND (`.gnd.md`)** project: deterministically compiling validated `.gnd.md` specifications into clean target source code and 1:1 test suites under strict graph guardrails.
 
@@ -55,7 +55,7 @@ node <this-skill-dir>/../vcc/scripts/vcc.mjs slice <alg-id> <project-dir> --json
 ```
 
 Apply these **non-negotiable compilation rules**:
-1. **Target Language**: Emit code strictly in `algorithm.language` (inherited from `arch.gnd.md` or locally overridden).
+1. **Target Language Mapping**: Translate the language-agnostic GND abstract types (`List<T>`, `Map<K, V>`, `Record`, `Optional<T>`, `Async<T>`) and structured pseudo-code in `steps` idiomatically into `algorithm.language` (inherited from `arch.gnd.md` or locally overridden). Write to the resolved physical path in `algorithm.target`.
 2. **Invariants**: Satisfy every rule in `inheritedInvariants`.
 3. **Encapsulation**: Rely only on `callees` signatures and `exportedData` (plus owning module's `data`). Never import unapproved modules or another module's `internal` algorithms.
 4. **Write-Scope Fence (`writeFence`)**: You may create or modify **ONLY** the files listed in `writeFence` (`[algorithm.target, ...suiteTargets]`). Never perform unsolicited refactoring outside `writeFence`.
@@ -94,6 +94,6 @@ Finish with a concise summary containing:
 
 ## Version & Updating
 
-- **Skill version**: `v0.1.0` (`gnd-spec v0.1`, Git tag `v0.1.0`)
+- **Skill version**: `v0.1.1` (`gnd-spec v0.1`, Git tag `v0.1.1`)
 - Check active compiler version: `node <this-skill-dir>/../vcc/scripts/vcc.mjs version --json`
 - Update together with sibling `vcc` and `vcc-log` skills from `https://github.com/bowen-xu/vibe-coding-compiler` (via `git pull && pnpm build` if symlinked, or by replacing the three skill folders if copied).

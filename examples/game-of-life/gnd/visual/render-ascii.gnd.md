@@ -2,14 +2,14 @@
 kind: algorithm
 id: game-of-life/visual/render-ascii
 module: game-of-life/visual
-target: src/visual/render-ascii.ts
+target: src/visual/render-ascii
 limits:
   maxLines: 50
 ---
 
 ## Signature
-- Input: `grid: Grid`, `generation: number`
-- Output: `string`
+- Input: `grid: Grid`, `generation: Int`
+- Output: `String`
 - Effects: None (pure function).
 
 ## Steps

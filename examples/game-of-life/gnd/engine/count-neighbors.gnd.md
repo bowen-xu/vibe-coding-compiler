@@ -2,21 +2,24 @@
 kind: algorithm
 id: game-of-life/engine/count-neighbors
 module: game-of-life/engine
-target: src/engine/count-neighbors.ts
+target: src/engine/count-neighbors
 limits:
   maxLines: 50
 ---
 
 ## Signature
-- Input: `grid: Grid`, `row: number`, `col: number`
-- Output: `number` (`0..8`)
+- Input: `grid: Grid`, `row: Int`, `col: Int`
+- Output: `Int` (`0..8`)
 - Effects: None (pure function).
 
 ## Steps
-1. Determine `rows = grid.length` and `cols = grid[0]?.length ?? 0`; return `0` if empty.
-2. Loop `dr` in `[-1, 0, 1]` and `dc` in `[-1, 0, 1]`, skipping `(0, 0)`.
-3. Wrap coordinates toroidally: `nr = (row + dr + rows) % rows`, `nc = (col + dc + cols) % cols`.
-4. Increment count whenever `grid[nr]?.[nc]` is `true` and return the total.
+1. Let `rows` = row count of `grid`, `cols` = column count of first row (or `0` if empty); if `rows = 0` or `cols = 0`, return `0`.
+2. Initialize `count = 0`.
+3. For each `dr` in `-1..1` and `dc` in `-1..1`:
+   - Skip when `dr = 0` and `dc = 0`.
+   - Wrap coordinates toroidally: `nr = (row + dr + rows) mod rows`, `nc = (col + dc + cols) mod cols`.
+   - If `grid[nr][nc]` is `true`, increment `count`.
+4. Return `count`.
 
 ## TestSuites
 

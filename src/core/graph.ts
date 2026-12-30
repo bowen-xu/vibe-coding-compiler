@@ -1,3 +1,4 @@
+import { basename, dirname, posix } from 'node:path';
 import { resolveSpecLink } from './workspace.ts';
 import type {
   AlgorithmNode,
@@ -13,12 +14,45 @@ import type {
   VccGraph,
 } from './types.ts';
 
+const KNOWN_CODE_EXTENSIONS = new Set([
+  '.ts', '.tsx', '.mts', '.cts',
+  '.js', '.jsx', '.mjs', '.cjs',
+  '.py', '.go', '.rs', '.java', '.kt', '.swift', '.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.rb',
+]);
+
+export function resolveAlgorithmTargetPath(rawTarget: string, language?: string): string {
+  const normalized = rawTarget.replace(/\\/g, '/').trim();
+  const base = posix.basename(normalized);
+  const dotIdx = base.lastIndexOf('.');
+  if (dotIdx > 0) {
+    const ext = base.slice(dotIdx).toLowerCase();
+    if (KNOWN_CODE_EXTENSIONS.has(ext)) {
+      return normalized;
+    }
+  }
+
+  const dir = posix.dirname(normalized);
+  const lang = (language ?? 'typescript').toLowerCase();
+  const snakeBase = base.replace(/-/g, '_');
+
+  let fileName: string;
+  if (lang === 'python' || lang === 'py') fileName = `${snakeBase}.py`;
+  else if (lang === 'go' || lang === 'golang') fileName = `${snakeBase}.go`;
+  else if (lang === 'rust' || lang === 'rs') fileName = `${snakeBase}.rs`;
+  else if (lang === 'javascript' || lang === 'js') fileName = `${base}.js`;
+  else if (lang === 'typescript' || lang === 'ts') fileName = `${base}.ts`;
+  else return normalized;
+
+  return dir === '.' ? fileName : `${dir}/${fileName}`;
+}
+
 function deriveDefaultTestPath(ownerId: string, suiteName: string, language?: string): string {
   const safeSuite = suiteName.toLowerCase().replace(/[^a-z0-9-_]+/g, '-');
   const lang = (language ?? 'typescript').toLowerCase();
-  if (lang === 'python' || lang === 'py') return `tests/${ownerId}_${safeSuite}_test.py`;
-  if (lang === 'go' || lang === 'golang') return `tests/${ownerId}_${safeSuite}_test.go`;
-  if (lang === 'rust' || lang === 'rs') return `tests/${ownerId}_${safeSuite}_test.rs`;
+  const safeOwnerSnake = ownerId.replace(/-/g, '_');
+  if (lang === 'python' || lang === 'py') return `tests/${safeOwnerSnake}_${safeSuite.replace(/-/g, '_')}_test.py`;
+  if (lang === 'go' || lang === 'golang') return `tests/${safeOwnerSnake}_${safeSuite.replace(/-/g, '_')}_test.go`;
+  if (lang === 'rust' || lang === 'rs') return `tests/${safeOwnerSnake}_${safeSuite.replace(/-/g, '_')}_test.rs`;
   if (lang === 'javascript' || lang === 'js') return `tests/${ownerId}.${safeSuite}.test.js`;
   return `tests/${ownerId}.${safeSuite}.test.ts`;
 }
@@ -434,6 +468,7 @@ export function buildVccGraph(
     const ownInvs = alg.localInvariants.map((i) => i.id);
     alg.inheritedInvariantIds = [...modInvs, ...ownInvs];
     alg.language = alg.declaredLanguage ?? ownerMod?.language ?? defaultLanguage ?? '';
+    alg.target = resolveAlgorithmTargetPath(alg.target, alg.language);
   }
 
   // Re-derive implicit TestSuite target paths using effective language

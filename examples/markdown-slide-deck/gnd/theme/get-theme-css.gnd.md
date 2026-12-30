@@ -2,14 +2,14 @@
 kind: algorithm
 id: markdown-slide-deck/theme/get-theme-css
 module: markdown-slide-deck/theme
-target: src/theme/get-theme-css.ts
+target: src/theme/get-theme-css
 limits:
   maxLines: 90
 ---
 
 ## Signature
 - Input: `theme: ThemeName`
-- Output: `string` (complete CSS stylesheet)
+- Output: `String` (complete CSS stylesheet)
 - Effects: None (pure function).
 
 ## Steps

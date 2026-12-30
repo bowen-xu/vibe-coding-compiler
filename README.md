@@ -1,6 +1,6 @@
 # Vibe Coding Compiler (VCC) & GND Language
 
-> **Current Release:** `v0.1.0` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
+> **Current Release:** `v0.1.1` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
 
 **Vibe Coding Compiler (VCC)** is a deterministic compiler toolchain, graph engine, and interactive WebUI for **GND (Grounded Natural Description Language, `.gnd.md`)**—a Markdown-based formal specification language designed to keep human architects firmly in control of LLM-driven development ("vibe coding").
 
@@ -82,9 +82,9 @@ Expected output: current `vccVersion` & `gndSpecVersion`, `"ok": true`, and `OK:
 
 ### Updating Installed Skills
 
-- **Current version**: `v0.1.0` (`gnd-spec v0.1`, Git tag `v0.1.0`).
+- **Current version**: `v0.1.1` (`gnd-spec v0.1`, Git tag `v0.1.1`).
 - **If symlinked**: `cd "$VCC_REPO" && git pull && pnpm install && pnpm build` — all linked skills stay automatically up to date.
-- **If copied**: fetch the latest release tag (e.g., `v0.1.0`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
+- **If copied**: fetch the latest release tag (e.g., `v0.1.1`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
 
 ### Step 4 — How to Invoke the Installed Skills
 

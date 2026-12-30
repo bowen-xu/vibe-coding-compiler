@@ -9,7 +9,7 @@ Provides clean, high-contrast CSS themes for rendered HTML slide decks.
 - Non-Goal: Must not parse Markdown or depend on slide content.
 
 ## Data
-- `export` `ThemeName`: `'midnight' | 'paper'`.
+- `export` `ThemeName`: `Union("midnight" | "paper")`.
 
 ## Grounding
 - Algorithms:
