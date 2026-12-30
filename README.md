@@ -46,28 +46,27 @@ git clone https://github.com/bowen-xu/vibe-coding-compiler.git /path/to/vibe-cod
 
 *(If you modified `grammar/gnd.peggy` or `src/`, rebuild the skill bundle with `pnpm install && pnpm build`. Fresh clones already include the built `skills/vcc/scripts/` bundle.)*
 
-### Step 2 — Link or Copy the 3 Skills to Your Agent's Skills Directory
+### Step 2 — Copy (Recommended) or Link the 3 Skills to Your Agent's Skills Directory
 
-Choose the target directory matching your coding agent (symlinking keeps skills automatically synced whenever the repo is updated; copying works if you want a standalone snapshot):
+Choose the target directory matching your coding agent. **Standalone copying is recommended for sandboxed agents like Antigravity** (`~/.gemini/config/skills/`), because symlinks pointing outside the active project workspace may be blocked by system protection boundaries in other project sessions:
 
 | Coding Agent / Platform | Target Skills Directory |
 | --- | --- |
-| **Project-Local (Recommended — Zero Global Footprint)** | `<project>/.agents/skills/` |
-| **Antigravity / Gemini CLI** | `~/.gemini/config/skills/` |
+| **Project-Local (Zero Global Footprint)** | `<project>/.agents/skills/` |
+| **Antigravity / Gemini CLI** | `~/.gemini/config/skills/` *(copy recommended)* |
 | **Claude Code** | `~/.claude/skills/` (or `<project>/.claude/skills/`) |
 | **Codex / Generic `.agents` Agents** | `~/.agents/skills/` |
 
-Run for your chosen `<SKILLS_DIR>` (example below uses project-local `.agents/skills/`):
+Copy all 3 skills in one command using the bundled sync script (defaults to `~/.gemini/config/skills/`, or pass any `<SKILLS_DIR>`):
 
 ```bash
-SKILLS_DIR=".agents/skills"
-VCC_REPO="/path/to/vibe-coding-compiler"
-
-mkdir -p "$SKILLS_DIR"
-ln -sfn "$VCC_REPO/skills/vcc"       "$SKILLS_DIR/vcc"
-ln -sfn "$VCC_REPO/skills/vcc-build" "$SKILLS_DIR/vcc-build"
-ln -sfn "$VCC_REPO/skills/vcc-log"   "$SKILLS_DIR/vcc-log"
+cd /path/to/vibe-coding-compiler
+node scripts/sync-skills.ts                  # defaults to ~/.gemini/config/skills/
+# or pass a custom directory:
+node scripts/sync-skills.ts .agents/skills
 ```
+
+*(For unsandboxed agents or multi-workspace setups that include `vibe-coding-compiler`, symlinks `ln -sfn "$VCC_REPO/skills/vcc" "$SKILLS_DIR/vcc"` also work.)*
 
 ### Step 3 — Verify Installation & Version (Agent Self-Check)
 
@@ -84,8 +83,8 @@ Expected output: current `vccVersion` & `gndSpecVersion`, `"ok": true`, and `OK:
 ### Updating Installed Skills
 
 - **Current release & spec version**: see [version.json](version.json) and [CHANGELOG.md](CHANGELOG.md) (or run `node "$SKILLS_DIR/vcc/scripts/vcc.mjs" version --json`).
-- **If symlinked**: `cd "$VCC_REPO" && git pull && pnpm install && pnpm build` — all linked skills stay automatically up to date.
-- **If copied**: fetch the latest release tag matching `vccVersion` in [version.json](version.json) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
+- **From a local clone (recommended)**: `cd "$VCC_REPO" && git pull && npm run build:sync` — rebuilds the bundle and refreshes `~/.gemini/config/skills/` (or run `node scripts/sync-skills.ts <SKILLS_DIR>` for a custom directory).
+- **If installed via symlinks**: `cd "$VCC_REPO" && git pull && npm run build` — all linked skills stay automatically up to date.
 
 ### Step 4 — How to Invoke the Installed Skills
 

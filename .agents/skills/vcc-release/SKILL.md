@@ -120,5 +120,5 @@ Also verify that `package.json`, `src/core/version.ts`, and `skills/vcc/scripts/
    git push origin main --follow-tags
    ```
 6. **Post-Release Check**:
-   - Confirm symlinked local skills automatically pick up the new `skills/vcc/scripts/vcc.mjs` version.
+   - Run `npm run sync:skills` to refresh copied local skills under `~/.gemini/config/skills/` (or confirm symlinked skills picked up the new `skills/vcc/scripts/vcc.mjs` version).
    - If creating a GitHub Release, reuse the `## [X.Y.Z]` section from `CHANGELOG.md` as release notes.

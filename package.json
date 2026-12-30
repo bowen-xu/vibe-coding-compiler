@@ -16,6 +16,8 @@
   "scripts": {
     "build:grammar": "node scripts/build-grammar.ts",
     "build": "node scripts/build.ts",
+    "sync:skills": "node scripts/sync-skills.ts",
+    "build:sync": "npm run build && npm run sync:skills",
     "test": "node scripts/build-grammar.ts && node --test tests/*.test.ts",
     "vcc": "node src/cli.ts"
   },
