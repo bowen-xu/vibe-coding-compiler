@@ -1,6 +1,6 @@
 ---
 name: vcc
-version: 0.2.2
+version: 0.2.3
 gnd_spec: "0.1"
 repository: https://github.com/bowen-xu/vibe-coding-compiler
 description: >-
@@ -10,7 +10,7 @@ description: >-
   Language .gnd specifications). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC (`v0.2.2`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
+# VCC (`v0.2.3`) — Vibe Coding Compiler & GND (`.gnd`) Workflow
 
 Use this skill to design, evolve, validate, navigate, refactor, diff, and visualize projects specified in **GND (Grounded Natural Description Language, `.gnd`)** using the bundled zero-dependency **VCC** compiler.
 
@@ -124,7 +124,7 @@ All subcommands accept `--root <dir>` uniformly:
 
 ## Version & Updating
 
-- **Bundled version**: `v0.2.2` (`gnd-spec v0.1`, Git tag `v0.2.2`)
+- **Bundled version**: `v0.2.3` (`gnd-spec v0.1`, Git tag `v0.2.3`)
 - **Check installed version**:
   ```bash
   node <this-skill-dir>/scripts/vcc.mjs version --json

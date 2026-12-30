@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.2.3] - 2026-12-31
+
+### Added
+- **Mandatory `## Description` & Structured `## Examples` on `kind: algorithm`**:
+  - Added a formal `ExamplesSection` rule to `grammar/gnd.peggy` parsing paired `Input` / `Output` examples (bullet and fenced-block forms) into structured `AlgorithmExample` entries on `AlgorithmNode` and `vcc slice` output.
+  - Enforced non-empty `## Description` on both `algorithm` and `data-structure` specs (`ERR_MISSING_SECTION`, `ERR_EMPTY_DESCRIPTION`) and at least one non-empty `Input` / `Output` example pair on every `algorithm` (`ERR_MISSING_SECTION`, `ERR_INVALID_EXAMPLE`).
+  - Rendered algorithm `Description` and `Examples` directly in the WebUI Algorithm Inspector panel.
+- **Implicit Named Type `USES` Edges**: Extracted shared `src/core/type-refs.ts` (`BUILTIN_ABSTRACT_TYPES`, `extractReferencedTypeNames`, `stripFencedCode`) and wired `src/core/graph.ts` to emit `USES` edges whenever `## Signature` or `## Fields` reference a visible `data-structure` by PascalCase type name, ensuring accurate `vcc plan` topological levels and `vcc impact` propagation.
+
+### Fixed
+- **`vcc rename` Type Reference Sync**: Enhanced `renameWorkspaceNode` in `src/core/tooling.ts` to rewrite whole-word PascalCase type references inside backticks across `## Signature` and `## Fields` when renaming a `data-structure`, eliminating stale `WARN_UNKNOWN_TYPE` warnings after renames.
+- **WebUI Search Dimming**: Updated module search matching in `src/web/ui.ts` to inspect `dataStructureIds` and nested child modules recursively so matching data-structure nodes no longer dim their enclosing module.
+- **Stale Test Extension Hint**: Updated `src/core/parser.ts` diagnostic hint for `TestSuites` to recommend extension-free logical paths (`tests/...`) instead of `.test.ts`.
+- Updated all 9 algorithm specs across the three bundled examples (`game-of-life`, `markdown-slide-deck`, `svg-chart-studio`), `docs/gnd-spec.md`, `package.json`, `README.md`, `src/core/version.ts`, `skills/vcc/scripts/version.json`, and all three distributed `SKILL.md` files to `v0.2.3`.
+
+---
+
 ## [0.2.2] - 2026-12-31
 
 ### Changed

@@ -1,6 +1,6 @@
 # Vibe Coding Compiler (VCC) & GND Language
 
-> **Current Release:** `v0.2.2` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
+> **Current Release:** `v0.2.3` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
 
 **Vibe Coding Compiler (VCC)** is a deterministic compiler toolchain, graph engine, language tooling suite, and interactive WebUI for **GND (Grounded Natural Description Language, `.gnd`)**—a Markdown-compatible formal specification language designed to keep human architects firmly in control of LLM-driven development ("vibe coding").
 
@@ -83,9 +83,9 @@ Expected output: current `vccVersion` & `gndSpecVersion`, `"ok": true`, and `OK:
 
 ### Updating Installed Skills
 
-- **Current version**: `v0.2.2` (`gnd-spec v0.1`, Git tag `v0.2.2`).
+- **Current version**: `v0.2.3` (`gnd-spec v0.1`, Git tag `v0.2.3`).
 - **If symlinked**: `cd "$VCC_REPO" && git pull && pnpm install && pnpm build` — all linked skills stay automatically up to date.
-- **If copied**: fetch the latest release tag (e.g., `v0.2.2`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
+- **If copied**: fetch the latest release tag (e.g., `v0.2.3`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
 
 ### Step 4 — How to Invoke the Installed Skills
 
@@ -101,7 +101,7 @@ All skills require **explicit user invocation**:
 Each example is authored in `.gnd`, compiled via `vcc-build`, audited with `vcc audit` (0 diagnostics), and includes a runnable `demo.ts` showing its real application output:
 
 - **[examples/markdown-slide-deck](examples/markdown-slide-deck/README.md)** *(TypeScript)* — Standalone Markdown-to-HTML interactive slide deck generator (`out/deck.html`) showcasing 3-module DAG dependencies (`parser` + `theme` -> `renderer`), `vcc plan`, and `vcc impact`.
-- **[examples/svg-chart-studio](examples/svg-chart-studio/README.md)** *(TypeScript + Python)* — Polyglot CSV-to-SVG chart studio (`out/chart.svg`, embedded directly in its README) showcasing `arch.gnd.md` default language inheritance paired with a Python submodule override (`language: python`).
+- **[examples/svg-chart-studio](examples/svg-chart-studio/README.md)** *(TypeScript + Python)* — Polyglot CSV-to-SVG chart studio (`out/chart.svg`, embedded directly in its README) showcasing `arch.gnd` default language inheritance paired with a Python submodule override (`language: python`).
 - **[examples/game-of-life](examples/game-of-life/README.md)** *(TypeScript)* — Conway's Game of Life simulator with framed Unicode terminal frames and a playable HTML5 canvas (`out/life.html`), showcasing `export`/`internal` encapsulation, nested algorithms, and inherited immutability invariants.
 
 ---
