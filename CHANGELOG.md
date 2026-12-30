@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.3.0] - 2026-12-31
+
+### Added
+- **Language-Agnostic Incremental Build Lockfile (`.vcc/lock.json`) & State Machine (`src/core/lock.ts`)**:
+  - Added `vcc status` and `vcc lock [node-id...]` CLI commands to seal and track per-node `specHash`, `coreSpecHash` (excluding `## Notes`), `contractHash` (`visibility`/`language`/`target`/`Signature`/`Fields`/`Invariants`/`depends`), `testsHash`, `upstreamContractHashes`, `targetHash`, `testFiles`, and structured `snapshot`s.
+  - Classified workspace nodes deterministically into `CLEAN`, `NOTES_ONLY`, `NEW`, `SPEC_CHANGED`, `UPSTREAM_CHANGED`, `CODE_REFINED` (non-blocking `WARN_CODE_REFINED` warning suggesting `vcc lock`), and `DRIFTED`.
+- **Dirty-Only Topological Planning (`vcc plan --dirty`)**:
+  - Prunes `CLEAN`, `NOTES_ONLY`, and `CODE_REFINED` nodes and only cascades recompilation downstream when an upstream node's `contractHash` changes—internal `## Steps` edits no longer invalidate callers.
+- **Context-Aware Incremental Delta Slicing & Player/Referee Test Isolation (`vcc slice --incremental`, `vcc fence --incremental`)**:
+  - Enriches `SubgraphSlice` with `incremental` metadata (`mode`, `state`, `reasons`, `specDelta` with `## Steps` line diff, `upstreamDeltas`, `existingTarget`, `existingTests`, and `testPolicy`).
+  - Automatically sets `testsReadOnly: true` and removes existing unchanged test files from `writeFence` when `## TestSuites` has not changed and all `[TC-xxx]` tests are intact.
+- **Architecture Documentation & Tests**:
+  - Added [docs/incremental-build-and-audit.md](docs/incremental-build-and-audit.md) (synced to `skills/vcc/references/`), updated [docs/vcc-graph-and-compiler.md](docs/vcc-graph-and-compiler.md), WebUI status badges, `skills/vcc/SKILL.md`, `skills/vcc-build/SKILL.md`, committed `.vcc/lock.json` across all three bundled examples, and added `tests/incremental-audit.test.ts`.
+
+---
+
 ## [0.2.6] - 2026-12-31
 
 ### Changed
