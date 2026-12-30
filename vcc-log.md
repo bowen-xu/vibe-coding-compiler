@@ -92,3 +92,37 @@ This log collects real-world friction points, bugs, grammar gaps, and workflow i
   2. **Invariant-driven property-based testing**: Encourage mapping `## Invariants` to randomized property tests so hardcoding against fixed `[TC-xxx]` examples fails deterministically.
   3. **Frictionless Bubble-Up / Split exits**: Treat stopping with a structured `Bubble-Up Proposal` or `Split Proposal` as a first-class successful outcome when parent contracts genuinely conflict with implementation reality.
   4. **Scoped 1:1 independent review**: Leverage the small 1-spec-to-1-file surface for optional read-only semantic review (human or independent critic) comparing `## Steps` + `## Invariants` against the target file.
+
+### [2026-12-31] Prohibit Example & Special-Case Leakage Inside Algorithm `## Steps`
+- **Category**: `Skill Workflow`
+- **Source Project**: `Zener` (`providers/@load-builtin-protocols.gnd`, `providers/@compile-protocol-spec.gnd`, `secrets/@redact-secrets.gnd`)
+- **Priority**: `P0`
+- **Observation**: While authoring `providers/@load-builtin-protocols.gnd`, the agent described Step 1 by enumerating concrete preset entries (`"openai-compatible"`, `"openai-responses"`, `"anthropic"`, `"google-gemini"`) and referencing sample IDs from `## Examples` (`"acme-custom"`). A subsequent full-project audit also turned up inline example phrasing inside `## Steps` of `@compile-protocol-spec.gnd` (calling out two specific message styles in parentheses) and `@redact-secrets.gnd` (listing sample key prefixes with `"如 ..."`). Because `## Steps` enumerated concrete presets, `/vcc-build` then hardcoded those presets straight into `src/` instead of loading them from data files.
+- **Root Cause / Gap**: `skills/vcc/SKILL.md` and `references/gnd-spec.md` require both `## Examples` and `## Steps` and check for target-language syntax leakage, but never enforce the semantic separation between **general algorithm logic (`## Steps`)** and **concrete instances (`## Examples` / `## TestSuites`)**. Without an explicit rule or lint, LLMs routinely bleed example cases and static data tables into `## Steps`.
+- **Proposed Improvement**:
+  1. Add a clear authoring rule to `skills/vcc/SKILL.md` and `references/gnd-spec.md`: `## Steps` must express **general, data-driven algorithm logic only**—never describe an algorithm via concrete example cases, sample IDs, or enumerated preset catalogs (keep illustrative I/O in `## Examples`, edge cases in `## TestSuites`, and concrete datasets in external config/asset files).
+  2. Add a soft checker lint (e.g., `WARN_EXAMPLE_IN_STEPS`) in `checker.ts` that flags explicit example markers inside `## Steps` (`e.g.`, `for example`, `例如`, `比如`, `如 \`...\``) or unique sample literals copied verbatim from `## Examples`.
+
+### [2026-12-31] Add `--scope <module-or-node-id>` to `plan`, `status`, `audit`, and `lock` for Partial Builds
+- **Category**: `Audit`
+- **Source Project**: `Zener` (incremental `/vcc-build` of `zener/providers` + transitive dependencies: 27 of 60 buildable nodes)
+- **Priority**: `P1`
+- **Observation**: When building only `zener/providers` and its upstream dependencies while intentionally leaving `core`, `cli`, `ui`, and parts of `secrets` uncompiled, `vcc plan --dirty` returned all 60 nodes and `vcc audit` failed across the 33 intentionally uncompiled nodes (missing target/test files). Verifying and sealing the 27-node slice required ad-hoc JSON filtering in shell scripts and manually passing all 27 node IDs to `vcc lock`.
+- **Root Cause / Gap**: `skills/vcc-build/SKILL.md` Step 0 explicitly allows partial module/node builds ("restrict compilation to dirty nodes within that target and any uncompiled upstream dependencies"), yet `vcc plan`, `vcc status`, `vcc audit`, and `vcc lock` lack a native scoping flag that computes the target's transitive dependency closure.
+- **Proposed Improvement**: Add a repeatable `--scope <module-or-node-id>` flag to `vcc plan`, `vcc status`, `vcc audit`, and `vcc lock` that automatically resolves the target subtree plus all upstream dependencies, enabling first-class partial-module compilation with clean `audit` exit codes and one-command locking.
+
+### [2026-12-31] Restrict `ERR_TYPE_DEPENDENCY_VIOLATION` in `## Fields` to Formal Type Annotations (Not Prose)
+- **Category**: `Checker`
+- **Source Project**: `Zener` (`protocol/#model-request.gnd`)
+- **Priority**: `P1`
+- **Observation**: In `zener/protocol/#model-request.gnd` (a zero-dependency leaf module), a field typed `Optional[Map[String, Any]]` mentioned `` `ProtocolSpec` `` purely as prose context in its description after `:`. `vcc check` rejected it with a hard `ERR_TYPE_DEPENDENCY_VIOLATION` against `zener/providers`.
+- **Root Cause / Gap**: The cross-module type-reference checker scans backticked capitalized tokens across the entire `## Fields` line rather than scoping strict type-dependency validation to the formal type expression (`(\`...\`)`) and explicit markdown type links (`[Type](...)`).
+- **Proposed Improvement**: Split each `## Fields` item into `(name, typeAnnotation, description)` in `checker.ts` and enforce `ERR_TYPE_DEPENDENCY_VIOLATION` / `ERR_TYPE_VISIBILITY_VIOLATION` / `WARN_UNKNOWN_TYPE` strictly on `typeAnnotation` (and explicit links), avoiding false positives on explanatory prose.
+
+### [2026-12-31] Support Optional Static Asset Declarations (`assets`) for Data-Driven Nodes
+- **Category**: `Grammar`
+- **Source Project**: `Zener` (`providers/@load-builtin-protocols.gnd` + `protocols/*.json`)
+- **Priority**: `P2`
+- **Observation**: After extracting built-in protocol presets out of `src/providers/load-builtin-protocols.ts` into standalone `protocols/*.json` files so the algorithm stays purely data-driven, neither `writeFence` nor `.vcc/lock.json` had a way to recognize or track those companion JSON data files.
+- **Root Cause / Gap**: GND frontmatter currently models only executable code (`target:`) and test suites (`TestSuites:`), leaving no declarative hook for data-driven algorithms that read/own external configuration, preset tables, or schema files.
+- **Proposed Improvement**: Evaluate an optional `assets:` (or `resources:`) frontmatter list on `module` / `algorithm` nodes (e.g., `assets: ["protocols/*.json"]`) so `vcc slice` can expose relevant asset paths in context/`writeFence` and `vcc status` / `vcc lock` can track changes to companion data files cleanly.
