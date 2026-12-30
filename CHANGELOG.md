@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.3.3] - 2026-12-31
+
+### Added
+- **External Read-Only Modules & Specs (`+` Prefix / `external: true`)**:
+  - Supported modeling third-party libraries, SDKs, or upstream modules as strictly read-only GND contracts via `+`-prefixed directories (e.g., `+openai/module.gnd`), standalone `+#<name>.gnd` / `+@<name>.gnd` files, or frontmatter `external: true` (enforced with `ERR_EXTERNAL_NAMING`).
+  - Automatically inherited `external: true` across all nested modules, `#` data structures, and `@` algorithms inside a `+` directory; allowed external specs to omit `target` (and external algorithms to omit `## Examples`, `## Steps`, and `## TestSuites`).
+  - Excluded external nodes from `vcc plan`, `vcc audit`, `vcc status`, and `vcc lock` (returning empty `writeFence: []` and rejecting direct `vcc lock <external-id>` with `ERR_EXTERNAL_READONLY`) while preserving full `depends`/visibility checks, `vcc impact` propagation, `upstreamContractHashes` / `UPSTREAM_CHANGED` cascade into internal callers, `vcc rename` `+`-prefix preservation, `vcc overview` `[EXTERNAL]` badges, `vcc slice` `external` flags, `vcc diff` tracking, and WebUI `EXT` tags.
+- **Standalone Skill Sync Script (`npm run sync:skills` / `npm run build:sync`)**:
+  - Added `scripts/sync-skills.ts` to copy `skills/{vcc,vcc-build,vcc-log}` as standalone directories into `~/.gemini/config/skills/` (or any custom target directory), avoiding cross-workspace symlink boundary rejections in sandboxed agents like Antigravity.
+
+---
+
 ## [0.3.2] - 2026-12-31
 
 ### Changed
