@@ -10,7 +10,7 @@ description: >-
   specifications). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC — Vibe Coding Compiler & GND (`.gnd.md`) Workflow
+# VCC (`v0.1.0`) — Vibe Coding Compiler & GND (`.gnd.md`) Workflow
 
 Use this skill to design, validate, navigate, compile, and audit projects specified in **GND (Grounded Natural Description Language, `.gnd.md`)** using the bundled zero-dependency **VCC** compiler.
 
@@ -113,6 +113,7 @@ node <skill-dir>/scripts/vcc.mjs serve <project-dir> --audit --port 4173
 
 ## Version & Updating
 
+- **Bundled version**: `v0.1.0` (`gnd-spec v0.1`, Git tag `v0.1.0`)
 - **Check installed version**:
   ```bash
   node <this-skill-dir>/scripts/vcc.mjs version --json

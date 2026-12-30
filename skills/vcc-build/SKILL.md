@@ -10,7 +10,7 @@ description: >-
   1:1 tests). Do NOT auto-activate on ordinary coding tasks.
 ---
 
-# VCC-Build — Deterministic Agent Build Driver for GND (`.gnd.md`)
+# VCC-Build (`v0.1.0`) — Deterministic Agent Build Driver for GND (`.gnd.md`)
 
 Use this skill to act as the **middle-end LLM compiler** for a **GND (`.gnd.md`)** project: deterministically compiling validated `.gnd.md` specifications into clean target source code and 1:1 test suites under strict graph guardrails.
 
@@ -94,5 +94,6 @@ Finish with a concise summary containing:
 
 ## Version & Updating
 
+- **Skill version**: `v0.1.0` (`gnd-spec v0.1`, Git tag `v0.1.0`)
 - Check active compiler version: `node <this-skill-dir>/../vcc/scripts/vcc.mjs version --json`
 - Update together with sibling `vcc` and `vcc-log` skills from `https://github.com/bowen-xu/vibe-coding-compiler` (via `git pull && pnpm build` if symlinked, or by replacing the three skill folders if copied).
