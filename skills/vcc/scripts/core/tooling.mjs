@@ -235,7 +235,7 @@ function rewriteMarkdownLinks(
   pathMap                     ,
   labelRenames                                                   ,
 )         {
-  return content.replace(/\[([^\]\n]+)\]\(([^)\n]+\.gnd)\)/g, (full, rawLabel        , rawLink        ) => {
+  return content.replace(/\[([^\[\]\n]+)\]\(([^)\n]+\.gnd)\)/g, (full, rawLabel        , rawLink        ) => {
     const resolvedOldTarget = resolveSpecLink(oldFromAbs, rawLink);
     const resolvedNewTarget = pathMap.get(resolvedOldTarget) ?? resolvedOldTarget;
     if (resolvedNewTarget === resolvedOldTarget && oldFromAbs === newFromAbs) {

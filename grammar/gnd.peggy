@@ -624,7 +624,7 @@ BracketedId
   / "[" id:$[A-Za-z0-9_-]+ "]" { return id; }
 
 MarkdownLink
-  = "[" label:$[^\]\n]+ "](" link:$[^)\n]+ ")"
+  = "[" label:$[^\[\]\n]+ "](" link:$[^)\n]+ ")"
     { return { label: label.trim(), link: link.trim(), raw: `[${label}](${link})` }; }
 
 Colon = ":" / "："

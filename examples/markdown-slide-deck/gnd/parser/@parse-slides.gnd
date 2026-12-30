@@ -10,7 +10,7 @@ Splits raw `---`-delimited Markdown text into an ordered list of structured `Sli
 
 ## Signature
 - Input: `markdown: String`
-- Output: `List<Slide>`
+- Output: `List[Slide]`
 - Effects: None (pure function).
 
 ## Examples
@@ -25,7 +25,7 @@ Splits raw `---`-delimited Markdown text into an ordered list of structured `Sli
    - Starts with `- ` -> append remainder to `bullets`.
    - Else -> append line to `paragraphs`.
 3. If `title` is empty, default `title` to `"Untitled Slide"`.
-4. Return the ordered `List<Slide>`.
+4. Return the ordered `List[Slide]`.
 
 ## TestSuites
 

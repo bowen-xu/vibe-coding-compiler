@@ -317,7 +317,7 @@ function peg$parse(input, options) {
   const peg$e73 = peg$classExpectation([":", "\uFF1A", "s", "\n"], true, false, false);
   const peg$e74 = peg$literalExpectation("`[", false);
   const peg$e75 = peg$literalExpectation("]`", false);
-  const peg$e76 = peg$classExpectation(["]", "\n"], true, false, false);
+  const peg$e76 = peg$classExpectation(["[", "]", "\n"], true, false, false);
   const peg$e77 = peg$literalExpectation("](", false);
   const peg$e78 = peg$classExpectation([")", "\n"], true, false, false);
   const peg$e79 = peg$classExpectation([":", "\uFF1A"], false, false, false);
@@ -6114,7 +6114,7 @@ function peg$parse(input, options) {
       s3 = [];
       for (;;) {
         s4 = input.charAt(peg$currPos);
-        if (s4 !== "" && !(peg$charCode = s4.charCodeAt(0), peg$charCode === 93 || peg$charCode === 10)) {
+        if (s4 !== "" && !(peg$charCode = s4.charCodeAt(0), peg$charCode === 91 || peg$charCode === 93 || peg$charCode === 10)) {
           peg$currPos++;
         } else {
           s4 = peg$FAILED;

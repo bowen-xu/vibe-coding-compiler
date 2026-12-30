@@ -436,8 +436,8 @@ target: src/clean-run
 ## Description
 Test algorithm.
 ## Signature
-- Input: \`items: List<Number>\`
-- Output: \`Async<Number>\`
+- Input: \`items: List[Number]\`
+- Output: \`Async[Number]\`
 ## Examples
 - Input: sample
 - Output: result
@@ -478,6 +478,7 @@ Leaky data structure.
 ## Fields
 - \`mapping\` (\`dict[str, float]\`): Leaks Python dict.
 - \`grid\` (\`boolean[][]\`): Leaks primitive array syntax.
+- \`legacy\` (\`List<String>\`): Uses angle-bracket generic syntax.
 `,
     );
     writeFileSync(
@@ -516,7 +517,8 @@ Test algorithm.
     assert.equal(cleanWarnings.length, 0);
 
     const leakyWarnings = res.diagnostics.filter((d) => d.code === 'WARN_LANGUAGE_LEAKAGE');
-    assert.ok(leakyWarnings.length >= 7, `expected leakage warnings, got ${JSON.stringify(leakyWarnings)}`);
+    assert.ok(leakyWarnings.length >= 8, `expected leakage warnings, got ${JSON.stringify(leakyWarnings)}`);
+    assert.ok(leakyWarnings.some((d) => d.message.includes('angle-bracket generic')));
     assert.ok(leakyWarnings.some((d) => d.message.includes('await')));
     assert.ok(leakyWarnings.some((d) => d.message.includes('AbortSignal')));
     assert.ok(leakyWarnings.some((d) => d.message.includes('tests/test_leaky.py')));

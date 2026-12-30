@@ -494,3 +494,31 @@ def run(task: dict[str, str]) -> str:
   assert.equal(diff.algorithms.modified[0]?.breaking, false);
   assert.ok(diff.algorithms.modified[0]?.changes.includes('reference-implementation'));
 });
+
+test('parses square-bracket generics with nested Markdown links cleanly', () => {
+  const dsRes = parseGndSpec(
+    `---
+kind: data-structure
+id: app/batch
+module: app
+target: src/batch
+---
+
+## Description
+Batch of items.
+
+## Fields
+- \`items\` (\`List[[Item](./#item.gnd)]\`): Ordered list of items.
+- \`matrix\` (\`List[List[Bool]]\`): Nested matrix.
+`,
+    '/repo/#batch.gnd',
+    '#batch.gnd',
+  );
+  assert.equal(dsRes.diagnostics.length, 0, JSON.stringify(dsRes.diagnostics));
+  assert.ok(dsRes.spec && dsRes.spec.kind === 'data-structure');
+  assert.equal(dsRes.spec.fields[0]?.typeExpr, 'List[[Item](./#item.gnd)]');
+  assert.equal(dsRes.spec.fields[0]?.links.length, 1);
+  assert.equal(dsRes.spec.fields[0]?.links[0]?.label, 'Item');
+  assert.equal(dsRes.spec.fields[0]?.links[0]?.link, './#item.gnd');
+  assert.equal(dsRes.spec.fields[1]?.typeExpr, 'List[List[Bool]]');
+});

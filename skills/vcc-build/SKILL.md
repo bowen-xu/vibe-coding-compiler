@@ -53,7 +53,7 @@ node <this-skill-dir>/../vcc/scripts/vcc.mjs slice <node-id> --root <project-dir
 ```
 
 Apply these **non-negotiable compilation rules**:
-1. **Target Language Mapping**: Translate the language-agnostic GND abstract types (`List<T>`, `Map<K, V>`, `Optional<T>`, `Result<T, E>`, `Async<T>`, `CancelSignal`), `data-structure` fields, and structured pseudo-code in `steps` idiomatically into the node's effective `language` (inherited from `arch.gnd` or locally overridden). Write to the resolved physical paths in `target` and `testSuites[*].target`.
+1. **Target Language Mapping**: Translate the language-agnostic GND abstract types (`List[T]`, `Map[K, V]`, `Optional[T]`, `Result[T, E]`, `Async[T]`, `CancelSignal`), `data-structure` fields, and structured pseudo-code in `steps` idiomatically into the node's effective `language` (inherited from `arch.gnd` or locally overridden). Write to the resolved physical paths in `target` and `testSuites[*].target`.
 2. **Invariants**: Satisfy every rule in `inheritedInvariants`.
 3. **Encapsulation**: Rely only on `usedDataStructures`, `callees` signatures, and owning module's `dataStructures`. Never import unapproved modules or another module's `internal` data structures or algorithms.
 4. **Write-Scope Fence (`writeFence`)**: You may create or modify **ONLY** the files listed in `writeFence` (`[algorithm.target, ...suiteTargets]`). Never perform unsolicited refactoring outside `writeFence`.

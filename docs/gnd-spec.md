@@ -196,12 +196,12 @@ limits:                       # Optional (omit by default unless explicitly requ
 
 GND is an **upper-level, target-language-agnostic specification language**. While `arch.gnd.md` (and optional overrides) choose the compilation backend `language`, **`## Data`, `## Signature`, and `## Steps` must remain language-agnostic pseudo-code** so specs stay clean and portable across target languages:
 
-- **Abstract Type Vocabulary**:
+- **Abstract Type Vocabulary** *(use square brackets `[...]` for generic type parameters, never angle brackets `<...>`)*:
   - Scalars: `Bool`, `Int`, `Float`, `Number`, `String`, `Bytes`, `Void`, `Any`
-  - Composites: `List<T>`, `Map<K, V>`, `Set<T>`, `Optional<T>`, `Tuple<A, B>`, `Record { field: Type }`, `Union(A | B)`, `Result<T, E>`, `Stream<T>`, `Async<T>`
+  - Composites: `List[T]`, `Map[K, V]`, `Set[T]`, `Optional[T]`, `Tuple[A, B]`, `Record { field: Type }`, `Union(A | B)`, `Result[T, E]`, `Stream[T]`, `Async[T]`
 - **Language-Agnostic Steps (Structured Pseudo-Code)**:
   - Express operations using universal control flow and semantics (`for each`, `while`, `if / else`, `filter finite numbers`, `clamp to [min, max]`, `escape HTML`, `fail(ERROR_CODE)`, `call [helper](./@helper.gnd)`).
-  - **Avoid target-specific syntax or runtime APIs** (e.g., do not write `Promise<T>`, `await`, `throw`, `try/catch`, `AbortSignal`, `Date.now()`, `new Map()`, `RangeError`, `Number.isFinite`, `math.isfinite`, `list[T]`, `dict[K, V]`, `boolean[][]`, `Record<K, V>`, `===`, `std::`, or `statistics.median`). `vcc check` emits `WARN_LANGUAGE_LEAKAGE` when target-language syntax or runtime idioms leak into specs.
+  - **Avoid target-specific syntax or runtime APIs** (e.g., do not write angle-bracket generics like `List<T>` / `Map<K, V>`, `Promise<T>`, `await`, `throw`, `try/catch`, `AbortSignal`, `Date.now()`, `new Map()`, `RangeError`, `Number.isFinite`, `math.isfinite`, `list[T]`, `dict[K, V]`, `boolean[][]`, `Record<K, V>`, `===`, `std::`, or `statistics.median`). `vcc check` emits `WARN_LANGUAGE_LEAKAGE` when target-language syntax or runtime idioms leak into specs.
 - **Extension-Free Logical `target` & `TestSuite` Paths**:
   - Algorithms and `### Suite:` targets should omit target-language file extensions (e.g., `target: src/chart/render-svg-chart` and `### Suite: \`core-flow\` -> \`tests/core/run-turn.flow\``). VCC derives physical file paths from each node's effective `language` (`typescript` -> `.ts` / `.test.ts`, `javascript` -> `.js` / `.test.js`, `python` -> snake_case `.py` / `test_<snake>.py`, `go` -> snake_case `.go` / `_test.go`, `rust` -> snake_case `.rs` / `_test.rs`). Hardcoding a target-language extension in `### Suite:` triggers `WARN_LANGUAGE_LEAKAGE`.
 
@@ -220,7 +220,7 @@ Executes the main iterative model-sampling and tool-feedback turn loop until com
 
 ## Signature
 - Input: `state: SessionState`, `provider: ModelProvider`, `cancelSignal: CancelSignal`, `maxSteps: Int`
-- Output: `Async<TurnResult>`
+- Output: `Async[TurnResult]`
 - Effects: Emits structured turn events; may trigger authorized tool executions.
 
 ## Examples

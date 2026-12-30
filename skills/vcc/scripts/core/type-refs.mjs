@@ -52,7 +52,7 @@ export function stripFencedCode(text        )         {
 }
 
 function extractPascalIdentifiers(segment        )           {
-  const withoutLinks = segment.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  const withoutLinks = segment.replace(/\[([^\[\]]+)\]\([^)]+\)/g, '$1');
   const withoutStrings = withoutLinks
     .replace(/'[^']*'/g, ' ')
     .replace(/"[^"]*"/g, ' ');

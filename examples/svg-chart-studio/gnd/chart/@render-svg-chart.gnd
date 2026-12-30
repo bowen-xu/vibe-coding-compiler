@@ -9,7 +9,7 @@ target: src/chart/render-svg-chart
 Computes summary statistics and renders a 760x380 dark-slate vector SVG chart combining rounded bars, a trend polyline, a dashed mean reference line, and KPI badges.
 
 ## Signature
-- Input: `title: String`, `points: List<ChartPoint>`
+- Input: `title: String`, `points: List[ChartPoint]`
 - Output: `String` (valid XML SVG document)
 - Effects: None (pure function).
 

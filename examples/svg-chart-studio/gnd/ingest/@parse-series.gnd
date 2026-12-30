@@ -10,7 +10,7 @@ Parses raw `label,value` CSV text into a clean list of validated `DataPoint` rec
 
 ## Signature
 - Input: `csv: String`
-- Output: `List<DataPoint>`
+- Output: `List[DataPoint]`
 - Effects: None (pure function).
 
 ## Examples
@@ -23,7 +23,7 @@ Parses raw `label,value` CSV text into a clean list of validated `DataPoint` rec
 3. For each remaining line with `label,rawValue`:
    - Parse `rawValue` as a number.
    - Keep the entry only if `label` is non-empty and the parsed `value` is finite.
-4. Return the ordered `List<DataPoint>`.
+4. Return the ordered `List[DataPoint]`.
 
 ## TestSuites
 
