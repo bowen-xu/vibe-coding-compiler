@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.2.6] - 2026-12-31
+
+### Changed
+- **Square-Bracket Generic Syntax (`List[T]`, `Map[K, V]`, `Optional[T]`, `Result[T, E]`, `Async[T]`)**:
+  - Standardized GND abstract composite types to square-bracket syntax across `docs/gnd-spec.md`, `skills/vcc/SKILL.md`, `skills/vcc-build/SKILL.md`, all three bundled examples (`game-of-life`, `markdown-slide-deck`, `svg-chart-studio`), and tests.
+  - Added an angle-bracket generic rule to `WARN_LANGUAGE_LEAKAGE` in `src/core/checker.ts` so `List<T>` / `Map<K, V>` etc. are flagged with a hint to use `List[T]` / `Map[K, V]`.
+  - Tightened Markdown link label matching in `grammar/gnd.peggy`, `src/core/type-refs.ts`, and `src/core/tooling.ts` so nested square-bracket links like `List[[Item](./#item.gnd)]` parse, resolve type references, and rename cleanly.
+
+---
+
 ## [0.2.5] - 2026-12-31
 
 ### Added
