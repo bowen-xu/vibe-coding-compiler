@@ -32,6 +32,7 @@ function toDataStructureSliceView(
       id: inv.id,
       statement: inv.statement,
     })),
+    referenceImplementation: ds.referenceImplementation,
     notes: ds.notes,
   };
 }
@@ -116,7 +117,7 @@ export function searchGraph(graph: VccGraph, options: SearchOptions = {}): Searc
   if (!options.kind || options.kind === 'module') {
     for (const mod of Object.values(graph.modules)) {
       if (options.exportedOnly) continue;
-      const text = `${mod.id} ${mod.responsibility} ${mod.nonGoals.join(' ')} ${mod.notes}`;
+      const text = `${mod.id} ${mod.responsibility} ${mod.nonGoals.join(' ')} ${mod.referenceImplementation.raw} ${mod.notes}`;
       if (matches(text)) {
         hits.push({
           kind: 'module',
@@ -131,7 +132,7 @@ export function searchGraph(graph: VccGraph, options: SearchOptions = {}): Searc
   if (!options.kind || options.kind === 'data-structure') {
     for (const ds of Object.values(graph.dataStructures)) {
       if (options.exportedOnly && ds.visibility !== 'export') continue;
-      const text = `${ds.id} ${ds.name} ${ds.moduleId} ${ds.target} ${ds.description} ${ds.notes} ${ds.fields.map((f) => `${f.name} ${f.typeExpr} ${f.description}`).join(' ')}`;
+      const text = `${ds.id} ${ds.name} ${ds.moduleId} ${ds.target} ${ds.description} ${ds.referenceImplementation.raw} ${ds.notes} ${ds.fields.map((f) => `${f.name} ${f.typeExpr} ${f.description}`).join(' ')}`;
       if (matches(text)) {
         hits.push({
           kind: 'data-structure',
@@ -148,7 +149,7 @@ export function searchGraph(graph: VccGraph, options: SearchOptions = {}): Searc
   if (!options.kind || options.kind === 'algorithm') {
     for (const alg of Object.values(graph.algorithms)) {
       if (options.exportedOnly && alg.visibility !== 'export') continue;
-      const text = `${alg.id} ${alg.moduleId} ${alg.target} ${alg.description} ${alg.notes} ${alg.signature.raw} ${alg.stepsRaw}`;
+      const text = `${alg.id} ${alg.moduleId} ${alg.target} ${alg.description} ${alg.referenceImplementation.raw} ${alg.notes} ${alg.signature.raw} ${alg.stepsRaw}`;
       if (matches(text)) {
         const descFirst = alg.description.split('\n')[0] ?? '';
         hits.push({
@@ -269,6 +270,7 @@ export function sliceAlgorithmContext(
           typeExpr: f.typeExpr,
           description: f.description,
         })),
+        referenceImplementation: ds.referenceImplementation,
         notes: ds.notes,
         testSuites,
       },
@@ -277,6 +279,7 @@ export function sliceAlgorithmContext(
             id: ownerMod.id,
             responsibility: ownerMod.responsibility,
             nonGoals: ownerMod.nonGoals,
+            referenceImplementation: ownerMod.referenceImplementation,
             notes: ownerMod.notes,
             dataStructures: ownerMod.dataStructureIds
               .map((id) => graph.dataStructures[id])
@@ -363,6 +366,7 @@ export function sliceAlgorithmContext(
       signature: alg.signature,
       examples: alg.examples,
       steps: alg.stepsRaw,
+      referenceImplementation: alg.referenceImplementation,
       notes: alg.notes,
       testSuites,
     },
@@ -371,6 +375,7 @@ export function sliceAlgorithmContext(
           id: ownerMod.id,
           responsibility: ownerMod.responsibility,
           nonGoals: ownerMod.nonGoals,
+          referenceImplementation: ownerMod.referenceImplementation,
           notes: ownerMod.notes,
           dataStructures: ownerMod.dataStructureIds
             .map((id) => graph.dataStructures[id])

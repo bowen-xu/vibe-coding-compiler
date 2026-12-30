@@ -348,3 +348,149 @@ Freeform implementation remark: in TypeScript this may eventually integrate with
   assert.equal(diff.algorithms.modified[0]?.breaking, false);
   assert.ok(diff.algorithms.modified[0]?.changes.includes('notes'));
 });
+
+test('supports optional ## Reference Implementation with links and fenced language snippets without leakage warnings', () => {
+  const modRes = parseGndSpec(
+    `---
+kind: module
+id: app
+target: src/
+language: typescript
+---
+
+## Responsibility
+Root application module.
+
+## Grounding
+- DataStructures:
+  - \`export\` [Task](./#task.gnd): Task record.
+- Algorithms:
+  - \`export\` [run](./@run.gnd): Runs a task.
+
+## Reference Implementation
+- Prior art: [Tokio Runtime](https://tokio.rs)
+- Docs: https://docs.rs/tokio/latest/tokio/
+`,
+    '/repo/arch.gnd',
+    'arch.gnd',
+  );
+  const dsRes = parseGndSpec(
+    `---
+kind: data-structure
+id: app/task
+module: app
+target: src/task
+---
+
+## Description
+Represents a scheduled unit of work.
+
+## Fields
+- \`id\` (\`String\`): Unique task identifier.
+
+## References
+\`\`\`rust
+pub struct Task {
+    pub id: String,
+}
+\`\`\`
+`,
+    '/repo/#task.gnd',
+    '#task.gnd',
+  );
+  const algRes = parseGndSpec(
+    `---
+kind: algorithm
+id: app/run
+module: app
+target: src/run
+---
+
+## Description
+Runs one task and returns its ID.
+
+## Signature
+- Input: \`task: Task\`
+- Output: \`String\`
+- Effects: None.
+
+## Examples
+- Input: \`{ id: "t-1" }\`
+- Output: \`"t-1"\`
+
+## Steps
+1. Return \`task.id\`.
+
+## TestSuites
+
+### Suite: \`default\` -> \`tests/run\`
+- \`[TC-RUN-01]\` Returns task id: task -> task.id
+
+## Reference Implementation
+- Inspiration: [MDN Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise)
+\`\`\`typescript
+export async function run(task: Task): Promise<string> {
+  if (!task.id) throw new Error('missing id');
+  return await Promise.resolve(task.id);
+}
+\`\`\`
+\`\`\`python
+def run(task: dict[str, str]) -> str:
+    return task["id"]
+\`\`\`
+`,
+    '/repo/@run.gnd',
+    '@run.gnd',
+  );
+
+  assert.equal(modRes.diagnostics.length, 0, JSON.stringify(modRes.diagnostics));
+  assert.equal(dsRes.diagnostics.length, 0, JSON.stringify(dsRes.diagnostics));
+  assert.equal(algRes.diagnostics.length, 0, JSON.stringify(algRes.diagnostics));
+  assert.ok(modRes.spec && modRes.spec.kind === 'module');
+  assert.ok(dsRes.spec && dsRes.spec.kind === 'data-structure');
+  assert.ok(algRes.spec && algRes.spec.kind === 'algorithm');
+
+  assert.equal(modRes.spec.referenceImplementation.links.length, 2);
+  assert.equal(modRes.spec.referenceImplementation.links[0]?.label, 'Tokio Runtime');
+  assert.equal(modRes.spec.referenceImplementation.links[0]?.url, 'https://tokio.rs');
+  assert.equal(
+    modRes.spec.referenceImplementation.links[1]?.url,
+    'https://docs.rs/tokio/latest/tokio/',
+  );
+
+  assert.equal(dsRes.spec.referenceImplementation.snippets.length, 1);
+  assert.equal(dsRes.spec.referenceImplementation.snippets[0]?.language, 'rust');
+  assert.match(dsRes.spec.referenceImplementation.snippets[0]?.code ?? '', /pub struct Task/);
+
+  assert.equal(algRes.spec.referenceImplementation.links.length, 1);
+  assert.equal(algRes.spec.referenceImplementation.links[0]?.label, 'MDN Promise');
+  assert.equal(algRes.spec.referenceImplementation.snippets.length, 2);
+  assert.equal(algRes.spec.referenceImplementation.snippets[0]?.language, 'typescript');
+  assert.equal(algRes.spec.referenceImplementation.snippets[1]?.language, 'python');
+  assert.match(algRes.spec.referenceImplementation.snippets[0]?.code ?? '', /Promise<string>/);
+
+  const graph = buildVccGraph('/repo', [modRes.spec, dsRes.spec, algRes.spec]);
+  const diagnostics = checkVccGraph(graph);
+  assert.equal(diagnostics.length, 0, JSON.stringify(diagnostics));
+
+  const slice = sliceAlgorithmContext(graph, 'app/run');
+  assert.ok(slice?.algorithm);
+  assert.equal(slice.algorithm.referenceImplementation.snippets.length, 2);
+  assert.equal(slice.owningModule?.referenceImplementation.links.length, 2);
+  assert.equal(slice.usedDataStructures[0]?.referenceImplementation.snippets[0]?.language, 'rust');
+
+  const hits = searchGraph(graph, { query: 'Tokio' });
+  assert.ok(hits.some((h) => h.kind === 'module' && h.id === 'app'));
+
+  const updatedAlgRes = parseGndSpec(
+    algRes.spec.rawContent.replace('missing id', 'empty id'),
+    '/repo/@run.gnd',
+    '@run.gnd',
+  );
+  assert.ok(updatedAlgRes.spec);
+  const graph2 = buildVccGraph('/repo', [modRes.spec, dsRes.spec, updatedAlgRes.spec]);
+  const diff = diffGraphs(graph, graph2);
+  assert.equal(diff.algorithms.modified.length, 1);
+  assert.equal(diff.algorithms.modified[0]?.breaking, false);
+  assert.ok(diff.algorithms.modified[0]?.changes.includes('reference-implementation'));
+});

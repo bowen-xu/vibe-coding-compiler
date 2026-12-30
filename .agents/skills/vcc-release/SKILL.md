@@ -24,7 +24,11 @@ Before bumping versions:
    git status --short
    git tag --sort=-v:refname | head -n 10
    ```
-2. Determine the target SemVer version `X.Y.Z` (matching `vX.Y.Z` tag format) and confirm the tag does not already exist.
+2. Determine the target SemVer version `X.Y.Z` (matching `vX.Y.Z` tag format):
+   - Read the current `vccVersion` from `version.json`.
+   - **Default when unspecified**: If the user did not specify a version number, automatically increment the patch version (`X.Y.(Z+1)`, e.g., `0.2.4` -> `0.2.5`).
+   - If the user explicitly specifies a target version (e.g., `v0.3.0` or `v1.0.0`), use that exact version.
+   - Confirm the target `vX.Y.Z` tag does not already exist.
 3. If compiler rules, PEG grammar (`grammar/gnd.peggy`), or `docs/gnd-spec.md` changed, confirm all bundled examples under `examples/` (`game-of-life`, `markdown-slide-deck`, `svg-chart-studio`) have already been updated to satisfy the new rules with zero errors and zero warnings.
 
 ---

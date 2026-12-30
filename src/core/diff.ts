@@ -138,6 +138,9 @@ export function diffGraphs(
     const c = current.modules[id]!;
     const changes: string[] = [];
     if (b.responsibility !== c.responsibility) changes.push('responsibility');
+    if ((b.referenceImplementation?.raw ?? '') !== (c.referenceImplementation?.raw ?? '')) {
+      changes.push('reference-implementation');
+    }
     if ((b.notes ?? '') !== (c.notes ?? '')) changes.push('notes');
     if (b.language !== c.language) changes.push(`language (${b.language} -> ${c.language})`);
     if (b.target !== c.target) changes.push(`target (${b.target} -> ${c.target})`);
@@ -222,6 +225,9 @@ export function diffGraphs(
     if (b.language !== c.language) changes.push(`language (${b.language} -> ${c.language})`);
     if (b.target !== c.target) changes.push(`target (${b.target} -> ${c.target})`);
     if (b.description !== c.description) changes.push('description');
+    if ((b.referenceImplementation?.raw ?? '') !== (c.referenceImplementation?.raw ?? '')) {
+      changes.push('reference-implementation');
+    }
     if ((b.notes ?? '') !== (c.notes ?? '')) changes.push('notes');
 
     const baseFields = new Map(b.fields.map((f) => [f.name, f]));
@@ -325,6 +331,9 @@ export function diffGraphs(
     if (b.target !== c.target) changes.push(`target (${b.target} -> ${c.target})`);
     if (b.description !== c.description) changes.push('description');
     if (b.stepsRaw !== c.stepsRaw) changes.push('steps');
+    if ((b.referenceImplementation?.raw ?? '') !== (c.referenceImplementation?.raw ?? '')) {
+      changes.push('reference-implementation');
+    }
     if ((b.notes ?? '') !== (c.notes ?? '')) changes.push('notes');
 
     const calleeDiff = setDiff(b.calleeIds, c.calleeIds);

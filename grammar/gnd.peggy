@@ -159,6 +159,7 @@ Section
   / ExamplesSection
   / StepsSection
   / TestSuitesSection
+  / ReferenceImplementationSection
   / NotesSection
   / GenericSection
 
@@ -529,6 +530,37 @@ SuiteTarget
 TestCaseTitle
   = $(!(":" / "：" / "\n") .)+
 
+// --- Reference Implementation (optional section on all node kinds) ---
+
+ReferenceImplementationSection
+  = "##" [ \t]+ ("Reference Implementation"i / "Reference Implementations"i / "References"i / "Reference"i) _ EOL?
+    items:ReferenceItem*
+    {
+      return {
+        type: 'ReferenceImplementationSection',
+        name: 'Reference Implementation',
+        line: location().start.line,
+        items,
+        raw: items.map((i) => i.raw).join('\n'),
+      };
+    }
+
+ReferenceItem
+  = !SectionHeading block:FencedCodeBlock
+    { return block; }
+  / !SectionHeading parts:StepsInlinePart* EOL
+    {
+      const raw = parts.map((p) => p.raw).join('');
+      const links = parts.filter((p) => p.type === 'Link');
+      return { type: 'ReferenceLine', raw, links, line: location().start.line };
+    }
+  / !SectionHeading parts:StepsInlinePart+ EOF
+    {
+      const raw = parts.map((p) => p.raw).join('');
+      const links = parts.filter((p) => p.type === 'Link');
+      return { type: 'ReferenceLine', raw, links, line: location().start.line };
+    }
+
 // --- Notes (optional freeform section on all node kinds) ---
 
 NotesSection
@@ -569,12 +601,14 @@ FencedCodeBlock
     body:(!("```" _ (EOL / EOF)) AnyLine)*
     close:("```" [^\n]* EOL?)?
     {
+      const language = open[1].join('').trim();
+      const code = body.map((b) => b[1]).join('\n');
       const raw = [
         open[0] + open[1].join(''),
         ...body.map((b) => b[1]),
         ...(close ? [close[0] + close[1].join('')] : []),
       ].join('\n');
-      return { type: 'CodeBlock', raw, line: location().start.line };
+      return { type: 'CodeBlock', language, code, raw, line: location().start.line };
     }
 
 VisibilityToken

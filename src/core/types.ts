@@ -75,6 +75,25 @@ export interface LinkRef {
   line: number;
 }
 
+export interface ReferenceLink {
+  label: string;
+  url: string;
+  line: number;
+}
+
+export interface ReferenceCodeSnippet {
+  language: string;
+  code: string;
+  raw: string;
+  line: number;
+}
+
+export interface ReferenceImplementationSpec {
+  raw: string;
+  links: ReferenceLink[];
+  snippets: ReferenceCodeSnippet[];
+}
+
 export interface ModuleLimits {
   maxSubmodules?: number;
   maxDataStructures?: number;
@@ -108,6 +127,7 @@ export interface ParsedModuleSpec {
   dataStructures: GroundingDataStructureRef[];
   algorithms: GroundingAlgorithmRef[];
   testSuites: TestSuiteSpec[];
+  referenceImplementation: ReferenceImplementationSpec;
   notes: string;
   sections: string[];
 }
@@ -130,6 +150,7 @@ export interface ParsedDataStructureSpec {
   invariants: InvariantItem[];
   refLinks: LinkRef[];
   testSuites: TestSuiteSpec[];
+  referenceImplementation: ReferenceImplementationSpec;
   notes: string;
   sections: string[];
 }
@@ -170,6 +191,7 @@ export interface ParsedAlgorithmSpec {
   stepsRaw: string;
   callLinks: LinkRef[];
   testSuites: TestSuiteSpec[];
+  referenceImplementation: ReferenceImplementationSpec;
   notes: string;
   sections: string[];
 }
@@ -203,6 +225,7 @@ export interface ModuleNode {
   dataStructureIds: string[];
   algorithmIds: string[];
   testSuiteIds: string[];
+  referenceImplementation: ReferenceImplementationSpec;
   notes: string;
   contentHash: string;
   health: NodeHealth;
@@ -228,6 +251,7 @@ export interface DataStructureNode {
   inheritedInvariantIds: string[];
   usedDataStructureIds: string[];
   testSuiteIds: string[];
+  referenceImplementation: ReferenceImplementationSpec;
   notes: string;
   contentHash: string;
   fieldsHash: string;
@@ -258,6 +282,7 @@ export interface AlgorithmNode {
   calleeIds: string[];
   usedDataStructureIds: string[];
   testSuiteIds: string[];
+  referenceImplementation: ReferenceImplementationSpec;
   notes: string;
   contentHash: string;
   signatureHash: string;
@@ -375,6 +400,7 @@ export interface DataStructureSliceView {
   description: string;
   fields: Array<{ name: string; typeExpr: string; description: string }>;
   invariants: Array<{ id: string; statement: string }>;
+  referenceImplementation: ReferenceImplementationSpec;
   notes: string;
 }
 
@@ -393,6 +419,7 @@ export interface SubgraphSlice {
     signature: SignatureSpec;
     examples: AlgorithmExample[];
     steps: string;
+    referenceImplementation: ReferenceImplementationSpec;
     notes: string;
     testSuites: Array<{
       name: string;
@@ -412,6 +439,7 @@ export interface SubgraphSlice {
     description: string;
     nonGoals: string[];
     fields: Array<{ name: string; typeExpr: string; description: string }>;
+    referenceImplementation: ReferenceImplementationSpec;
     notes: string;
     testSuites: Array<{
       name: string;
@@ -423,6 +451,7 @@ export interface SubgraphSlice {
     id: string;
     responsibility: string;
     nonGoals: string[];
+    referenceImplementation: ReferenceImplementationSpec;
     notes: string;
     dataStructures: DataStructureSliceView[];
     depends: string[];

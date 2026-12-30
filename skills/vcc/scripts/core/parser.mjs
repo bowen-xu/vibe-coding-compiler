@@ -18,6 +18,9 @@ import { parse as parsePeg } from './generated/gnd-parser.mjs';
                           
                    
               
+                       
+                              
+                
                 
                 
              
@@ -115,6 +118,53 @@ function lowerFrontmatter(
 function lowerNotes(section                        )         {
   if (!section || typeof section.raw !== 'string') return '';
   return section.raw.trim();
+}
+
+function lowerReferenceImplementation(
+  section                        ,
+)                              {
+  if (!section) return { raw: '', links: [], snippets: [] };
+  const raw = typeof section.raw === 'string' ? section.raw.trim() : '';
+  const links                  = [];
+  const snippets                         = [];
+
+  for (const item of section.items ?? []) {
+    const line = Number(item.line ?? section.line);
+    if (item.type === 'CodeBlock') {
+      snippets.push({
+        language: String(item.language ?? '').trim(),
+        code: String(item.code ?? ''),
+        raw: String(item.raw ?? ''),
+        line,
+      });
+    } else if (item.type === 'ReferenceLine') {
+      const seenUrls = new Set        ();
+      const rawLinks = Array.isArray(item.links)
+        ? (item.links                                                           )
+        : [];
+      for (const ref of rawLinks) {
+        const url = String(ref.link ?? '').trim();
+        if (!url) continue;
+        seenUrls.add(url);
+        links.push({
+          label: String(ref.label ?? '').trim() || url,
+          url,
+          line: Number(ref.line ?? line),
+        });
+      }
+
+      const lineRaw = String(item.raw ?? '').replace(/\[[^\]]+\]\([^)]+\)/g, '');
+      const urlRegex = /\bhttps?:\/\/[^\s<>)\]`'"]+/gi;
+      for (const m of lineRaw.matchAll(urlRegex)) {
+        const cleaned = m[0].replace(/[.,;:!?]+$/, '');
+        if (!cleaned || seenUrls.has(cleaned)) continue;
+        seenUrls.add(cleaned);
+        links.push({ label: cleaned, url: cleaned, line });
+      }
+    }
+  }
+
+  return { raw, links, snippets };
 }
 
 function lowerResponsibility(section                        )   
@@ -716,6 +766,9 @@ export function parseGndSpec(content        , filePath        , relPath        )
       diagnostics,
     );
     const testSuites = lowerTestSuites(sectionMap.get('testsuites'), relPath, id, diagnostics);
+    const referenceImplementation = lowerReferenceImplementation(
+      sectionMap.get('reference implementation'),
+    );
     const notes = lowerNotes(sectionMap.get('notes'));
 
     const spec                   = {
@@ -737,6 +790,7 @@ export function parseGndSpec(content        , filePath        , relPath        )
       dataStructures,
       algorithms,
       testSuites,
+      referenceImplementation,
       notes,
       sections: sectionNames,
     };
@@ -805,6 +859,9 @@ export function parseGndSpec(content        , filePath        , relPath        )
     const { fields, refLinks } = lowerFields(fieldsSection, relPath, id, diagnostics);
     const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
     const testSuites = lowerTestSuites(sectionMap.get('testsuites'), relPath, id, diagnostics);
+    const referenceImplementation = lowerReferenceImplementation(
+      sectionMap.get('reference implementation'),
+    );
     const notes = lowerNotes(sectionMap.get('notes'));
 
     if (fieldsSection && fields.length === 0) {
@@ -838,6 +895,7 @@ export function parseGndSpec(content        , filePath        , relPath        )
       invariants,
       refLinks,
       testSuites,
+      referenceImplementation,
       notes,
       sections: sectionNames,
     };
@@ -961,6 +1019,9 @@ export function parseGndSpec(content        , filePath        , relPath        )
   const invariants = lowerInvariants(sectionMap.get('invariants'), relPath, id, diagnostics);
   const { stepsRaw, callLinks } = lowerSteps(stepsSection);
   const testSuites = lowerTestSuites(suitesSection, relPath, id, diagnostics);
+  const referenceImplementation = lowerReferenceImplementation(
+    sectionMap.get('reference implementation'),
+  );
   const notes = lowerNotes(sectionMap.get('notes'));
 
   if (suitesSection && testSuites.length === 0) {
@@ -997,6 +1058,7 @@ export function parseGndSpec(content        , filePath        , relPath        )
     stepsRaw,
     callLinks,
     testSuites,
+    referenceImplementation,
     notes,
     sections: sectionNames,
   };

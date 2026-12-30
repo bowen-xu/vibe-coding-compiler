@@ -707,6 +707,34 @@ export function renderWebUiHtml()         {
         }
       }
 
+      if (node.referenceImplementation && node.referenceImplementation.raw) {
+        const ref = node.referenceImplementation;
+        const linkItems = (ref.links || []).map((l) => {
+          const isHttp = /^https?:\\/\\//i.test(l.url || '');
+          const anchor = isHttp
+            ? \`<a href="\${esc(l.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">\${esc(l.label)}</a>\`
+            : \`<span class="code-badge">\${esc(l.label)}</span> <span style="color:var(--muted);font-family:var(--mono);font-size:11px;">\${esc(l.url)}</span>\`;
+          return \`<div class="inv-item">\${anchor}</div>\`;
+        }).join('');
+        const snippetItems = (ref.snippets || []).map((s) => \`
+          <div style="margin-top:6px;">
+            \${s.language ? \`<div style="margin-bottom:4px;"><span class="code-badge">\${esc(s.language)}</span></div>\` : ''}
+            <pre class="raw-md">\${esc(s.code)}</pre>
+          </div>
+        \`).join('');
+        const fallbackCard = !linkItems && !snippetItems
+          ? \`<div class="card" style="white-space:pre-wrap;">\${esc(ref.raw)}</div>\`
+          : '';
+        parts.push(\`
+          <div>
+            <div class="section-label">Reference Implementation</div>
+            \${linkItems}
+            \${snippetItems}
+            \${fallbackCard}
+          </div>
+        \`);
+      }
+
       if (node.notes) {
         parts.push(\`
           <div>
