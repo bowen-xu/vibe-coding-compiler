@@ -378,6 +378,7 @@ export function renderWebUiHtml(): string {
               <span class="health-dot \${mod.health}"></span>
               <span class="module-id">\${esc(mod.id)}</span>
               \${mod.isArchRoot ? '<span class="vis-tag export">ARCH</span>' : ''}
+              \${mod.external ? '<span class="vis-tag internal">EXT</span>' : ''}
               \${mod.declaredLanguage ? \`<span class="vis-tag internal">\${esc(mod.declaredLanguage)}</span>\` : ''}
             </div>
             <div class="module-meta">
@@ -418,7 +419,7 @@ export function renderWebUiHtml(): string {
               <span class="health-dot \${ds.health}"></span>
               <span class="alg-name" title="\${esc(ds.id)}">#\${esc(ds.name)}</span>
             </span>
-            <span class="vis-tag \${ds.visibility}">\${esc(ds.visibility)}</span>
+            <span class="vis-tag \${ds.visibility}">\${esc(ds.visibility)}</span>\${ds.external ? ' <span class="vis-tag internal">EXT</span>' : ''}
           </div>
           <div class="alg-sub">
             <span>\${ds.fields.length} fields</span>
@@ -456,7 +457,7 @@ export function renderWebUiHtml(): string {
               <span class="health-dot \${alg.health}"></span>
               <span class="alg-name" title="\${esc(alg.id)}">\${esc(shortName)}</span>
             </span>
-            <span class="vis-tag \${alg.visibility}">\${esc(alg.visibility)}</span>
+            <span class="vis-tag \${alg.visibility}">\${esc(alg.visibility)}</span>\${alg.external ? ' <span class="vis-tag internal">EXT</span>' : ''}
           </div>
           <div class="alg-sub">
             <span>\${tcCount} TC</span>

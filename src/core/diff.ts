@@ -353,6 +353,9 @@ export function diffGraphs(
       changes.push('reference-implementation');
     }
     if ((b.notes ?? '') !== (c.notes ?? '')) changes.push('notes');
+    if (Boolean(b.external) !== Boolean(c.external)) {
+      changes.push(`external (${Boolean(b.external)} -> ${Boolean(c.external)})`);
+    }
     if (b.language !== c.language) changes.push(`language (${b.language} -> ${c.language})`);
     if (b.target !== c.target) changes.push(`target (${b.target} -> ${c.target})`);
 
@@ -440,6 +443,9 @@ export function diffGraphs(
       changes.push('reference-implementation');
     }
     if ((b.notes ?? '') !== (c.notes ?? '')) changes.push('notes');
+    if (Boolean(b.external) !== Boolean(c.external)) {
+      changes.push(`external (${Boolean(b.external)} -> ${Boolean(c.external)})`);
+    }
 
     const { added: fieldsAdded, removed: fieldsRemoved, modified: fieldsModified } = diffFieldLists(
       b.fields,
@@ -539,6 +545,9 @@ export function diffGraphs(
       changes.push('reference-implementation');
     }
     if ((b.notes ?? '') !== (c.notes ?? '')) changes.push('notes');
+    if (Boolean(b.external) !== Boolean(c.external)) {
+      changes.push(`external (${Boolean(b.external)} -> ${Boolean(c.external)})`);
+    }
 
     const calleeDiff = setDiff(b.calleeIds, c.calleeIds);
     const baseCases = Object.values(base.testCases)

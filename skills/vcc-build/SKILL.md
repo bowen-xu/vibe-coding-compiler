@@ -71,6 +71,7 @@ Apply these **non-negotiable compilation rules**:
      - **Stage B (Player)**: Treat those test files as **read-only** from this point forward; implement or patch ONLY `target` until all tests pass. If a Stage A test has a genuine bug contradicting `.gnd`, fix the test strictly to match `.gnd`—never weaken an assertion to accommodate a broken implementation.
 4. **Encapsulation & Write-Scope Fence (`writeFence`)**:
    - Write **ONLY** to paths in `writeFence`; never perform unsolicited refactoring outside `writeFence`.
+   - **External Read-Only Specs (`external: true` / `+` prefix)**: Nodes under `+`-prefixed directories (e.g., `+openai/`) or `+#`/`+@` files are strictly read-only external contracts (`writeFence: []`, skipped by `plan` and `audit`). Never generate, modify, or write tests for external nodes—consume their `usedDataStructures` and `callees` contracts as read-only dependencies only.
    - Rely only on `usedDataStructures`, `callees` signatures, and owning module's `dataStructures`; never import unapproved modules or another module's `internal` items.
 5. **Bloat Guard (`limits.maxLines`)**: Keep the target file within `limits.maxLines` when declared; otherwise emit a **Split Proposal** rather than cramming code.
 

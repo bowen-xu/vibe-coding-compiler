@@ -144,6 +144,7 @@ export function buildVccGraph(
       modules[spec.id] = {
         nodeType: 'module',
         isArchRoot: spec.isArchRoot,
+        external: spec.external,
         id: spec.id,
         parentModuleId: null,
         filePath: spec.filePath,
@@ -176,6 +177,7 @@ export function buildVccGraph(
       const slug = spec.id.split('/').pop() ?? spec.id;
       dataStructures[spec.id] = {
         nodeType: 'data-structure',
+        external: spec.external,
         id: spec.id,
         name: slugToPascalCase(slug),
         moduleId: spec.module,
@@ -208,6 +210,7 @@ export function buildVccGraph(
       algorithmSpecs.push(spec);
       algorithms[spec.id] = {
         nodeType: 'algorithm',
+        external: spec.external,
         id: spec.id,
         moduleId: spec.module,
         visibility: 'unregistered',
@@ -787,9 +790,21 @@ export function buildVccGraph(
     return [...parentInvs, ...ownInvs];
   }
 
+  function resolveModuleExternal(modId        , visited = new Set        ())          {
+    const mod = modules[modId];
+    if (!mod || visited.has(modId)) return false;
+    if (mod.external) return true;
+    visited.add(modId);
+    if (mod.parentModuleId) {
+      return resolveModuleExternal(mod.parentModuleId, visited);
+    }
+    return false;
+  }
+
   for (const mod of Object.values(modules)) {
     mod.inheritedInvariantIds = collectInheritedForModule(mod.id);
     mod.language = resolveModuleLanguage(mod.id);
+    mod.external = resolveModuleExternal(mod.id);
   }
 
   for (const ds of Object.values(dataStructures)) {
@@ -798,7 +813,10 @@ export function buildVccGraph(
     const ownInvs = ds.localInvariants.map((i) => i.id);
     ds.inheritedInvariantIds = [...modInvs, ...ownInvs];
     ds.language = ds.declaredLanguage ?? ownerMod?.language ?? defaultLanguage ?? '';
-    ds.target = resolveAlgorithmTargetPath(ds.target, ds.language);
+    ds.external = ds.external || Boolean(ownerMod?.external);
+    if (ds.target && (!ds.external || ds.target.includes('/'))) {
+      ds.target = resolveAlgorithmTargetPath(ds.target, ds.language);
+    }
   }
 
   for (const alg of Object.values(algorithms)) {
@@ -807,7 +825,10 @@ export function buildVccGraph(
     const ownInvs = alg.localInvariants.map((i) => i.id);
     alg.inheritedInvariantIds = [...modInvs, ...ownInvs];
     alg.language = alg.declaredLanguage ?? ownerMod?.language ?? defaultLanguage ?? '';
-    alg.target = resolveAlgorithmTargetPath(alg.target, alg.language);
+    alg.external = alg.external || Boolean(ownerMod?.external);
+    if (alg.target && (!alg.external || alg.target.includes('/'))) {
+      alg.target = resolveAlgorithmTargetPath(alg.target, alg.language);
+    }
   }
 
   // Resolve explicit extension-free and implicit TestSuite target paths using effective language

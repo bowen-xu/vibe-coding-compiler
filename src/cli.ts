@@ -91,9 +91,11 @@ function formatOverviewTree(nodes: OverviewNode[], indent = 0): string {
   for (const n of nodes) {
     const expDs = n.exportedDataStructures.map((d) => d.name).join(', ');
     const expAlg = n.exportedAlgorithms.map((a) => a.id.split('/').pop()).join(', ');
+    const ext = n.external ? ' [EXTERNAL]' : '';
     const lang = n.language ? ` [${n.language}]` : '';
+    const targetPart = n.target ? ` (${n.target})` : '';
     lines.push(
-      `${pad}- [${n.health.toUpperCase()}] ${n.id}${lang} (${n.target}) — ${n.responsibility.split('\n')[0] ?? ''}`,
+      `${pad}- [${n.health.toUpperCase()}] ${n.id}${ext}${lang}${targetPart} — ${n.responsibility.split('\n')[0] ?? ''}`,
     );
     if (expDs) lines.push(`${pad}    data-structures: ${expDs}`);
     if (expAlg) lines.push(`${pad}    exports: ${expAlg}`);

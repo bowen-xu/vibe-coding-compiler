@@ -30,6 +30,13 @@ function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 16);
 }
 
+function isExternalByPath(relPath: string): boolean {
+  return relPath
+    .replace(/\\/g, '/')
+    .split('/')
+    .some((seg) => seg.length > 1 && seg.startsWith('+'));
+}
+
 function lowerFrontmatter(
   fm: CstFrontmatter,
   relPath: string,
@@ -640,6 +647,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
       ? data.language.trim()
       : undefined;
   const isArchRoot = basename(filePath) === 'arch.gnd';
+  const external = data.external === true || isExternalByPath(relPath);
 
   if (kind !== 'module' && kind !== 'data-structure' && kind !== 'algorithm') {
     diagnostics.push({
@@ -688,7 +696,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
     });
   }
 
-  if (!target) {
+  if (!target && !external) {
     diagnostics.push({
       code: 'ERR_MISSING_TARGET',
       severity: 'error',
@@ -774,6 +782,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
     const spec: ParsedModuleSpec = {
       kind: 'module',
       isArchRoot,
+      external,
       id,
       target,
       language,
@@ -879,6 +888,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
     const fieldsCanonical = fields.map((f) => `${f.name}|${f.typeExpr}|${f.description}`).join('\n');
     const spec: ParsedDataStructureSpec = {
       kind: 'data-structure',
+      external,
       id,
       module: moduleId,
       target,
@@ -950,7 +960,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
   }
 
   const examplesSection = sectionMap.get('examples');
-  if (!examplesSection) {
+  if (!examplesSection && !external) {
     diagnostics.push({
       code: 'ERR_MISSING_SECTION',
       severity: 'error',
@@ -963,7 +973,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
   }
 
   const stepsSection = sectionMap.get('steps');
-  if (!stepsSection) {
+  if (!stepsSection && !external) {
     diagnostics.push({
       code: 'ERR_MISSING_SECTION',
       severity: 'error',
@@ -976,7 +986,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
   }
 
   const suitesSection = sectionMap.get('testsuites');
-  if (!suitesSection) {
+  if (!suitesSection && !external) {
     diagnostics.push({
       code: 'ERR_MISSING_TESTSUITE',
       severity: 'error',
@@ -1038,6 +1048,7 @@ export function parseGndSpec(content: string, filePath: string, relPath: string)
 
   const spec: ParsedAlgorithmSpec = {
     kind: 'algorithm',
+    external,
     id,
     module: moduleId,
     target,

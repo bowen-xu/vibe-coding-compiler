@@ -166,6 +166,7 @@ export function auditWorkspaceCode(
     { id: string; kind: 'algorithm' | 'data-structure'; moduleId: string; visibility: string }
   >();
   for (const alg of Object.values(graph.algorithms)) {
+    if (!alg.target) continue;
     targetToNode.set(resolve(graph.rootDir, alg.target), {
       id: alg.id,
       kind: 'algorithm',
@@ -174,6 +175,7 @@ export function auditWorkspaceCode(
     });
   }
   for (const ds of Object.values(graph.dataStructures)) {
+    if (!ds.target) continue;
     targetToNode.set(resolve(graph.rootDir, ds.target), {
       id: ds.id,
       kind: 'data-structure',
@@ -184,6 +186,7 @@ export function auditWorkspaceCode(
 
   // Helper to resolve which module owns a file path by module target prefix
   const sortedModules = Object.values(graph.modules)
+    .filter((m) => Boolean(m.target))
     .map((m) => ({
       id: m.id,
       absDir: toPosixPath(resolve(graph.rootDir, m.target)).replace(/\/+$/, ''),
@@ -201,22 +204,26 @@ export function auditWorkspaceCode(
   }
 
   const compilableNodes = [
-    ...Object.values(graph.dataStructures).map((ds) => ({
-      kind: 'data-structure' as const,
-      id: ds.id,
-      moduleId: ds.moduleId,
-      target: ds.target,
-      limits: ds.limits,
-      testSuiteIds: ds.testSuiteIds,
-    })),
-    ...Object.values(graph.algorithms).map((alg) => ({
-      kind: 'algorithm' as const,
-      id: alg.id,
-      moduleId: alg.moduleId,
-      target: alg.target,
-      limits: alg.limits,
-      testSuiteIds: alg.testSuiteIds,
-    })),
+    ...Object.values(graph.dataStructures)
+      .filter((ds) => !ds.external)
+      .map((ds) => ({
+        kind: 'data-structure' as const,
+        id: ds.id,
+        moduleId: ds.moduleId,
+        target: ds.target,
+        limits: ds.limits,
+        testSuiteIds: ds.testSuiteIds,
+      })),
+    ...Object.values(graph.algorithms)
+      .filter((alg) => !alg.external)
+      .map((alg) => ({
+        kind: 'algorithm' as const,
+        id: alg.id,
+        moduleId: alg.moduleId,
+        target: alg.target,
+        limits: alg.limits,
+        testSuiteIds: alg.testSuiteIds,
+      })),
   ].sort((a, b) => a.id.localeCompare(b.id));
 
   for (const alg of compilableNodes) {

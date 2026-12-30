@@ -265,11 +265,15 @@ function pruneObsoleteSnapshotFiles(rootDir        , keepAbsPaths             ) 
 
                                                         
 
-function getCompilableNodes(graph          )                   {
+function getAllContractNodes(graph          )                   {
   return [
     ...Object.values(graph.dataStructures),
     ...Object.values(graph.algorithms),
   ].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function getCompilableNodes(graph          )                   {
+  return getAllContractNodes(graph).filter((n) => !n.external);
 }
 
 function buildNodeSnapshot(graph          , node                )                     {
@@ -339,12 +343,18 @@ function buildNodeSnapshot(graph          , node                )               
                                
  
 
-export function computeAllNodeLockData(graph          )                                    {
-  const nodes = getCompilableNodes(graph);
+function computeAllNodeContracts(graph          )   
+                                      
+                                             
+                                         
+  {
+  const allNodes = getAllContractNodes(graph);
   const contractHashes = new Map                ();
   const snapshots = new Map                            ();
+  const nodesById = new Map                        ();
 
-  for (const node of nodes) {
+  for (const node of allNodes) {
+    nodesById.set(node.id, node);
     const snap = buildNodeSnapshot(graph, node);
     snapshots.set(node.id, snap);
     const ownerDepends = [...(graph.modules[node.moduleId]?.depends ?? [])].sort();
@@ -364,6 +374,13 @@ export function computeAllNodeLockData(graph          )                         
     });
     contractHashes.set(node.id, sha256Short(contractPayload));
   }
+
+  return { contractHashes, snapshots, nodesById };
+}
+
+export function computeAllNodeLockData(graph          )                                    {
+  const nodes = getCompilableNodes(graph);
+  const { contractHashes, snapshots } = computeAllNodeContracts(graph);
 
   const result = new Map                              ();
   for (const node of nodes) {
@@ -747,11 +764,17 @@ export function buildIncrementalSliceContext(
   );
 
   const upstreamDeltas                             = [];
+  const allContracts =
+    statusEntry.changedUpstreams.length > 0 ? computeAllNodeContracts(graph) : null;
   for (const uid of statusEntry.changedUpstreams) {
-    const upCurr = computedMap.get(uid);
+    const upCurrData = computedMap.get(uid);
+    const upExtNode = !upCurrData ? allContracts?.nodesById.get(uid) : undefined;
+    const upCurrSnap = upCurrData?.snapshot ?? (upExtNode ? allContracts?.snapshots.get(uid) : undefined);
+    const upCurrKind = upCurrData?.node.nodeType ?? upExtNode?.nodeType;
     const upLocked = lock.nodes[uid];
-    const upPrev = upLocked ? readNodeSnapshot(graph.rootDir, upLocked.specFile) : undefined;
-    if (!upCurr) {
+    const upPrevSpecFile = upLocked?.specFile ?? upExtNode?.relPath;
+    const upPrev = upPrevSpecFile ? readNodeSnapshot(graph.rootDir, upPrevSpecFile) : undefined;
+    if (!upCurrSnap || !upCurrKind) {
       upstreamDeltas.push({
         id: uid,
         kind: 'algorithm',
@@ -762,7 +785,7 @@ export function buildIncrementalSliceContext(
     const upDelta = computeSpecDelta(
       upPrev,
       prevInvariantsMap,
-      upCurr.snapshot,
+      upCurrSnap,
       currInvariantsMap,
       true,
       false,
@@ -776,7 +799,7 @@ export function buildIncrementalSliceContext(
     if (summary.length === 0) summary.push('Upstream contract updated.');
     upstreamDeltas.push({
       id: uid,
-      kind: upCurr.node.nodeType,
+      kind: upCurrKind,
       summary,
     });
   }
@@ -857,9 +880,29 @@ export function lockWorkspace(
   const targetFilter =
     options.nodeIds && options.nodeIds.length > 0 ? new Set(options.nodeIds) : null;
 
+  const allContracts = computeAllNodeContracts(graph);
   const computedMap = computeAllNodeLockData(graph);
   if (targetFilter) {
     for (const id of targetFilter) {
+      const extNode = allContracts.nodesById.get(id);
+      if (extNode?.external) {
+        return {
+          ok: false,
+          lockFile: lockFileRel,
+          lockedNodeIds: [],
+          prunedNodeIds: [],
+          diagnostics: [
+            {
+              code: 'ERR_EXTERNAL_READONLY',
+              severity: 'error',
+              nodeId: id,
+              file: extNode.relPath,
+              message: `External node "${id}" is read-only and cannot be compiled or locked directly.`,
+              hint: 'Lock internal workspace nodes instead (or run "vcc lock" with no IDs).',
+            },
+          ],
+        };
+      }
       if (!computedMap.has(id)) {
         return {
           ok: false,
@@ -932,11 +975,22 @@ export function lockWorkspace(
       testFiles: cleanTestFiles,
     };
 
-    // O(1) write for this node's mirrored snapshot file
+    // O(1) write for this node's mirrored snapshot file (plus any referenced external upstream contract snapshots)
     writeNodeSnapshot(graph.rootDir, data.node.relPath, data.snapshot);
     for (const invId of data.snapshot.invariantIds) {
       const inv = graph.invariants[invId];
       if (inv) invCache[invId] = inv.statement;
+    }
+    for (const uid of data.upstreamIds) {
+      const extUpNode = allContracts.nodesById.get(uid);
+      const extUpSnap = allContracts.snapshots.get(uid);
+      if (extUpNode?.external && extUpSnap) {
+        writeNodeSnapshot(graph.rootDir, extUpNode.relPath, extUpSnap);
+        for (const invId of extUpSnap.invariantIds) {
+          const inv = graph.invariants[invId];
+          if (inv) invCache[invId] = inv.statement;
+        }
+      }
     }
     lockedNodeIds.push(id);
   }
@@ -960,6 +1014,18 @@ export function lockWorkspace(
       const data = computedMap.get(id);
       if (data) {
         for (const invId of data.snapshot.invariantIds) activeInvIds.add(invId);
+        for (const uid of data.upstreamIds) {
+          const extUpNode = allContracts.nodesById.get(uid);
+          const extUpSnap = allContracts.snapshots.get(uid);
+          if (extUpNode?.external && extUpSnap) {
+            try {
+              keepSnapAbsPaths.add(resolve(getNodeSnapshotPath(graph.rootDir, extUpNode.relPath)));
+            } catch {
+              // ignore
+            }
+            for (const invId of extUpSnap.invariantIds) activeInvIds.add(invId);
+          }
+        }
       }
     }
     pruneObsoleteSnapshotFiles(graph.rootDir, keepSnapAbsPaths);

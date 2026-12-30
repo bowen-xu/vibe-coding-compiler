@@ -22,6 +22,7 @@ function toDataStructureSliceView(
     id: ds.id,
     name: ds.name,
     moduleId: ds.moduleId,
+    external: ds.external,
     visibility: ds.visibility,
     target: ds.target,
     language: ds.language,
@@ -84,6 +85,7 @@ export function getOverview(graph          , maxDepth = 2)                 {
     return {
       id: mod.id,
       isArchRoot: mod.isArchRoot,
+      external: mod.external,
       target: mod.target,
       language: mod.language,
       responsibility: mod.responsibility,
@@ -212,6 +214,7 @@ export function getWriteFence(
   const ds = graph.dataStructures[nodeId];
   const node = alg ?? ds;
   if (!node) return null;
+  if (node.external) return [];
 
   if (options.incremental) {
     const inc = buildIncrementalSliceContext(graph, nodeId);
@@ -266,6 +269,7 @@ export function sliceAlgorithmContext(
         id: ds.id,
         name: ds.name,
         moduleId: ds.moduleId,
+        external: ds.external,
         visibility: ds.visibility,
         target: ds.target,
         language: ds.language,
@@ -285,6 +289,7 @@ export function sliceAlgorithmContext(
       owningModule: ownerMod
         ? {
             id: ownerMod.id,
+            external: ownerMod.external,
             responsibility: ownerMod.responsibility,
             nonGoals: ownerMod.nonGoals,
             referenceImplementation: ownerMod.referenceImplementation,
@@ -355,6 +360,7 @@ export function sliceAlgorithmContext(
       return {
         id: callee.id,
         moduleId: callee.moduleId,
+        external: callee.external,
         visibility: callee.visibility,
         target: callee.target,
         signature: callee.signature,
@@ -367,6 +373,7 @@ export function sliceAlgorithmContext(
     algorithm: {
       id: alg.id,
       moduleId: alg.moduleId,
+      external: alg.external,
       visibility: alg.visibility,
       target: alg.target,
       language: alg.language,
@@ -565,9 +572,14 @@ export function computeCompilationPlan(
   graph          ,
   options                          = {},
 )                  {
-  const dsIds = Object.keys(graph.dataStructures).sort();
-  const algIds = Object.keys(graph.algorithms).sort();
+  const dsIds = Object.keys(graph.dataStructures)
+    .filter((id) => !graph.dataStructures[id]?.external)
+    .sort();
+  const algIds = Object.keys(graph.algorithms)
+    .filter((id) => !graph.algorithms[id]?.external)
+    .sort();
   const allIds = [...dsIds, ...algIds].sort();
+  const allIdsSet = new Set(allIds);
 
   const deps = new Map                     ();
   const dependents = new Map                  ();
@@ -577,25 +589,27 @@ export function computeCompilationPlan(
     dependents.set(id, []);
   }
 
-  // DataStructure depends on used DataStructures
+  // DataStructure depends on used internal DataStructures
   for (const ds of Object.values(graph.dataStructures)) {
+    if (ds.external) continue;
     for (const usedId of ds.usedDataStructureIds) {
-      if (usedId === ds.id || !graph.dataStructures[usedId]) continue;
+      if (usedId === ds.id || !allIdsSet.has(usedId)) continue;
       deps.get(ds.id)?.add(usedId);
       dependents.get(usedId)?.push(ds.id);
     }
   }
 
-  // Algorithm depends on callee Algorithms, used DataStructures, and owning module DataStructures
+  // Algorithm depends on callee internal Algorithms and used internal DataStructures
   for (const alg of Object.values(graph.algorithms)) {
+    if (alg.external) continue;
     for (const calleeId of alg.calleeIds) {
       if (calleeId === alg.id && alg.recursive) continue;
-      if (!graph.algorithms[calleeId]) continue;
+      if (!allIdsSet.has(calleeId)) continue;
       deps.get(alg.id)?.add(calleeId);
       dependents.get(calleeId)?.push(alg.id);
     }
     for (const usedId of alg.usedDataStructureIds) {
-      if (!graph.dataStructures[usedId]) continue;
+      if (!allIdsSet.has(usedId)) continue;
       deps.get(alg.id)?.add(usedId);
       dependents.get(usedId)?.push(alg.id);
     }

@@ -301,3 +301,8 @@ Executes the main iterative model-sampling and tool-feedback turn loop until com
 6. **Acyclicity**:
    - The `module` dependency graph must be a Directed Acyclic Graph (DAG).
    - Algorithm call cycles are forbidden by default unless `recursive: true` is explicitly declared on a self-recursive algorithm.
+7. **External Read-Only Modules & Specs (`+` Prefix / `external: true`)**:
+   - External third-party libraries, SDKs, or upstream modules that must **never be modified** by this project can be modeled as read-only contracts using a `+`-prefixed directory (e.g., `+openai/module.gnd`) or `+`-prefixed standalone files (`+#type.gnd`, `+@fn.gnd`), or frontmatter `external: true` (enforced to use `+` naming via `ERR_EXTERNAL_NAMING`).
+   - All `#<name>.gnd` and `@<name>.gnd` files inside a `+` external module directory automatically inherit `external: true` (and `target` in frontmatter may be omitted or set to an external package/vendor path).
+   - External `algorithm` specs may omit `## Examples`, `## Steps`, and `## TestSuites`, while still participating in `depends`, visibility, `CALLS`, `USES`, and `impact` analysis.
+   - `vcc plan` skips external nodes, `vcc fence` returns `[]` (strictly read-only), and `vcc audit` skips external source/test auditing while still checking internal callers' dependency allowlists.

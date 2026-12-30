@@ -178,6 +178,32 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
       });
     }
 
+    if (mod.isArchRoot && mod.external) {
+      diagnostics.push({
+        code: 'ERR_INVALID_ARCH_ROOT',
+        severity: 'error',
+        nodeId: mod.id,
+        file: mod.relPath,
+        line: 1,
+        message: 'Root architecture file "arch.gnd" cannot be external.',
+        hint: 'Remove "external: true" from arch.gnd and keep arch.gnd outside "+" directories.',
+      });
+    } else if (mod.external) {
+      const parentMod = mod.parentModuleId ? graph.modules[mod.parentModuleId] : null;
+      const dirName = posix.basename(posix.dirname(mod.relPath.replace(/\\/g, '/')));
+      if (!parentMod?.external && !dirName.startsWith('+')) {
+        diagnostics.push({
+          code: 'ERR_EXTERNAL_NAMING',
+          severity: 'error',
+          nodeId: mod.id,
+          file: mod.relPath,
+          line: 1,
+          message: `External module "${mod.id}" directory "${dirName}" must start with "+" (expected "+${dirName}/").`,
+          hint: `Rename the external module directory to "+${dirName}/" so read-only external specs are visually distinguished.`,
+        });
+      }
+    }
+
     if (
       typeof mod.limits.maxSubmodules === 'number' &&
       mod.childModuleIds.length > mod.limits.maxSubmodules
@@ -226,7 +252,7 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     const fileName = posix.basename(ds.relPath.replace(/\\/g, '/'));
     const owner = graph.modules[ds.moduleId];
 
-    if (!fileName.startsWith('#')) {
+    if (!fileName.startsWith('#') && !(ds.external && fileName.startsWith('+#'))) {
       diagnostics.push({
         code: 'ERR_DATA_STRUCTURE_FILENAME',
         severity: 'error',
@@ -235,6 +261,16 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
         line: 1,
         message: `Data structure specification file "${fileName}" must start with "#" (expected "#${fileName}").`,
         hint: `Rename "${ds.relPath}" to prefix its filename with "#" and update references in ${owner?.relPath ?? 'its owning module.gnd'}.`,
+      });
+    } else if (ds.external && !owner?.external && !fileName.startsWith('+#')) {
+      diagnostics.push({
+        code: 'ERR_EXTERNAL_NAMING',
+        severity: 'error',
+        nodeId: ds.id,
+        file: ds.relPath,
+        line: 1,
+        message: `External data-structure "${fileName}" outside a "+<module>" directory must start with "+#".`,
+        hint: `Move "${ds.relPath}" under a "+<module>/" directory or rename it to "+${fileName}".`,
       });
     }
 
@@ -270,7 +306,7 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
     const fileName = posix.basename(alg.relPath.replace(/\\/g, '/'));
     const owner = graph.modules[alg.moduleId];
 
-    if (!fileName.startsWith('@')) {
+    if (!fileName.startsWith('@') && !(alg.external && fileName.startsWith('+@'))) {
       diagnostics.push({
         code: 'ERR_ALGORITHM_FILENAME',
         severity: 'error',
@@ -279,6 +315,16 @@ export function checkVccGraph(graph: VccGraph): Diagnostic[] {
         line: 1,
         message: `Algorithm specification file "${fileName}" must start with "@" (expected "@${fileName}").`,
         hint: `Rename "${alg.relPath}" to prefix its filename with "@" and update references in ${owner?.relPath ?? 'its owning module.gnd'} and caller "## Steps".`,
+      });
+    } else if (alg.external && !owner?.external && !fileName.startsWith('+@')) {
+      diagnostics.push({
+        code: 'ERR_EXTERNAL_NAMING',
+        severity: 'error',
+        nodeId: alg.id,
+        file: alg.relPath,
+        line: 1,
+        message: `External algorithm "${fileName}" outside a "+<module>" directory must start with "+@".`,
+        hint: `Move "${alg.relPath}" under a "+<module>/" directory or rename it to "+${fileName}".`,
       });
     }
 

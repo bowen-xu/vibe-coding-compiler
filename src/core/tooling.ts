@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { checkVccGraph } from './checker.ts';
 import { buildVccGraph, slugToPascalCase } from './graph.ts';
 import { migrateLockAfterRename } from './lock.ts';
@@ -378,7 +378,8 @@ export function renameWorkspaceNode(
     const newSlug = newId.split('/').pop() ?? newId;
     idMap.set(oldId, newId);
 
-    const newFilePath = join(dirname(existingAlg.filePath), `@${newSlug}.gnd`);
+    const algPrefix = basename(existingAlg.filePath).startsWith('+@') ? '+@' : '@';
+    const newFilePath = join(dirname(existingAlg.filePath), `${algPrefix}${newSlug}.gnd`);
     if (newFilePath !== existingAlg.filePath) {
       if (existsSync(newFilePath)) {
         return {
@@ -403,7 +404,7 @@ export function renameWorkspaceNode(
         kind: 'rename_file',
         from: toPosixPath(relative(absRoot, existingAlg.filePath)),
         to: toPosixPath(relative(absRoot, newFilePath)),
-        description: `Rename algorithm spec file to @${newSlug}.gnd`,
+        description: `Rename algorithm spec file to ${algPrefix}${newSlug}.gnd`,
       });
     }
   } else if (existingDs) {
@@ -411,7 +412,8 @@ export function renameWorkspaceNode(
     const newSlug = newId.split('/').pop() ?? newId;
     idMap.set(oldId, newId);
 
-    const newFilePath = join(dirname(existingDs.filePath), `#${newSlug}.gnd`);
+    const dsPrefix = basename(existingDs.filePath).startsWith('+#') ? '+#' : '#';
+    const newFilePath = join(dirname(existingDs.filePath), `${dsPrefix}${newSlug}.gnd`);
     if (newFilePath !== existingDs.filePath) {
       if (existsSync(newFilePath)) {
         return {
@@ -443,7 +445,7 @@ export function renameWorkspaceNode(
         kind: 'rename_file',
         from: toPosixPath(relative(absRoot, existingDs.filePath)),
         to: toPosixPath(relative(absRoot, newFilePath)),
-        description: `Rename data-structure spec file to #${newSlug}.gnd`,
+        description: `Rename data-structure spec file to ${dsPrefix}${newSlug}.gnd`,
       });
     }
   } else if (existingMod) {
@@ -468,8 +470,11 @@ export function renameWorkspaceNode(
     }
 
     const oldDir = dirname(existingMod.filePath);
-    const shouldMoveDir = !existingMod.isArchRoot && oldSlug !== newSlug;
-    const newDir = shouldMoveDir ? join(dirname(oldDir), newSlug) : oldDir;
+    const oldDirBase = basename(oldDir);
+    const modPrefix = oldDirBase.startsWith('+') && !newSlug.startsWith('+') ? '+' : '';
+    const nextDirName = `${modPrefix}${newSlug}`;
+    const shouldMoveDir = !existingMod.isArchRoot && oldDirBase !== nextDirName;
+    const newDir = shouldMoveDir ? join(dirname(oldDir), nextDirName) : oldDir;
 
     if (shouldMoveDir && newDir !== oldDir) {
       if (existsSync(newDir)) {
@@ -501,7 +506,7 @@ export function renameWorkspaceNode(
         kind: 'rename_dir',
         from: toPosixPath(relative(absRoot, oldDir)),
         to: toPosixPath(relative(absRoot, newDir)),
-        description: `Rename module directory to ${newSlug}/`,
+        description: `Rename module directory to ${nextDirName}/`,
       });
     }
   }
@@ -590,6 +595,7 @@ const FRONTMATTER_KEY_ORDER = [
   'module',
   'target',
   'language',
+  'external',
   'depends',
   'recursive',
   'limits',

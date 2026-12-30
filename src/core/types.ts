@@ -111,6 +111,7 @@ export interface AlgorithmLimits {
 export interface ParsedModuleSpec {
   kind: 'module';
   isArchRoot: boolean;
+  external: boolean;
   id: string;
   target: string;
   language?: string;
@@ -134,6 +135,7 @@ export interface ParsedModuleSpec {
 
 export interface ParsedDataStructureSpec {
   kind: 'data-structure';
+  external: boolean;
   id: string;
   module: string;
   target: string;
@@ -171,6 +173,7 @@ export interface AlgorithmExample {
 
 export interface ParsedAlgorithmSpec {
   kind: 'algorithm';
+  external: boolean;
   id: string;
   module: string;
   target: string;
@@ -208,6 +211,7 @@ export interface ParseResult {
 export interface ModuleNode {
   nodeType: 'module';
   isArchRoot: boolean;
+  external: boolean;
   id: string;
   parentModuleId: string | null;
   filePath: string;
@@ -234,6 +238,7 @@ export interface ModuleNode {
 
 export interface DataStructureNode {
   nodeType: 'data-structure';
+  external: boolean;
   id: string;
   name: string;
   moduleId: string;
@@ -261,6 +266,7 @@ export interface DataStructureNode {
 
 export interface AlgorithmNode {
   nodeType: 'algorithm';
+  external: boolean;
   id: string;
   moduleId: string;
   visibility: Visibility | 'unregistered';
@@ -367,6 +373,7 @@ export interface VccGraph {
 export interface OverviewNode {
   id: string;
   isArchRoot: boolean;
+  external: boolean;
   target: string;
   language: string;
   responsibility: string;
@@ -393,6 +400,7 @@ export interface DataStructureSliceView {
   id: string;
   name: string;
   moduleId: string;
+  external: boolean;
   visibility: Visibility | 'unregistered';
   target: string;
   language: string;
@@ -409,6 +417,7 @@ export interface SubgraphSlice {
   algorithm?: {
     id: string;
     moduleId: string;
+    external: boolean;
     visibility: Visibility | 'unregistered';
     target: string;
     language: string;
@@ -431,6 +440,7 @@ export interface SubgraphSlice {
     id: string;
     name: string;
     moduleId: string;
+    external: boolean;
     visibility: Visibility | 'unregistered';
     target: string;
     language: string;
@@ -449,6 +459,7 @@ export interface SubgraphSlice {
   };
   owningModule: {
     id: string;
+    external: boolean;
     responsibility: string;
     nonGoals: string[];
     referenceImplementation: ReferenceImplementationSpec;
@@ -465,6 +476,7 @@ export interface SubgraphSlice {
   callees: Array<{
     id: string;
     moduleId: string;
+    external: boolean;
     visibility: Visibility | 'unregistered';
     target: string;
     signature: SignatureSpec;

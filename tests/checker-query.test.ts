@@ -7,8 +7,11 @@ import {
   compileWorkspace,
   computeCompilationPlan,
   computeImpact,
+  computeWorkspaceStatus,
   getOverview,
   getWriteFence,
+  lockWorkspace,
+  renameWorkspaceNode,
   searchGraph,
   sliceAlgorithmContext,
 } from '../src/core/index.ts';
@@ -744,6 +747,265 @@ Test algorithm.
     assert.ok(codes.has('ERR_TYPE_DEPENDENCY_VIOLATION'), `expected ERR_TYPE_DEPENDENCY_VIOLATION in ${[...codes]}`);
     assert.ok(codes.has('ERR_TYPE_VISIBILITY_VIOLATION'), `expected ERR_TYPE_VISIBILITY_VIOLATION in ${[...codes]}`);
     assert.ok(codes.has('WARN_UNKNOWN_TYPE'), `expected WARN_UNKNOWN_TYPE in ${[...codes]}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('supports "+"-prefixed external read-only modules: inherits external, skips plan/fence/audit, preserves impact & enforces ERR_EXTERNAL_NAMING', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vcc-external-'));
+  try {
+    mkdirSync(join(dir, '+openai'), { recursive: true });
+    mkdirSync(join(dir, 'bad-ext'), { recursive: true });
+
+    writeFileSync(
+      join(dir, 'arch.gnd'),
+      `---
+kind: module
+id: app
+target: src/
+language: typescript
+depends:
+  - app/openai
+---
+## Responsibility
+Application root.
+## Grounding
+- Submodules:
+  - [openai](./+openai/module.gnd): External OpenAI SDK contract.
+- Algorithms:
+  - \`export\` [ask](./@ask.gnd): Calls external OpenAI completion API.
+`,
+    );
+
+    writeFileSync(
+      join(dir, '+openai', 'module.gnd'),
+      `---
+kind: module
+id: app/openai
+---
+## Responsibility
+Read-only external OpenAI SDK contract (omits local target).
+## Grounding
+- DataStructures:
+  - \`export\` [ChatRequest](./#chat-request.gnd): Request payload.
+- Algorithms:
+  - \`export\` [create-completion](./@create-completion.gnd): External completion endpoint.
+`,
+    );
+
+    writeFileSync(
+      join(dir, '+openai', '#chat-request.gnd'),
+      `---
+kind: data-structure
+id: app/openai/chat-request
+module: app/openai
+---
+## Description
+External chat completion request payload.
+## Fields
+- \`prompt\` (\`String\`): Prompt text.
+`,
+    );
+
+    // External algorithm omits target, ## Examples, ## Steps, and ## TestSuites
+    writeFileSync(
+      join(dir, '+openai', '@create-completion.gnd'),
+      `---
+kind: algorithm
+id: app/openai/create-completion
+module: app/openai
+---
+## Description
+Calls external OpenAI chat completions endpoint.
+## Signature
+- Input: \`req: ChatRequest\`
+- Output: \`Async[String]\`
+- Effects: External HTTP request.
+`,
+    );
+
+    writeFileSync(
+      join(dir, '@ask.gnd'),
+      `---
+kind: algorithm
+id: app/ask
+module: app
+target: src/ask
+---
+## Description
+Sends a user prompt to OpenAI and returns the reply.
+## Signature
+- Input: \`req: ChatRequest\`
+- Output: \`Async[String]\`
+- Effects: Network call via OpenAI.
+## Examples
+- Input: \`{ prompt: "hi" }\`
+- Output: \`"hello"\`
+## Steps
+1. Call [create-completion](./+openai/@create-completion.gnd) with \`req\`.
+## TestSuites
+### Suite: \`default\` -> \`tests/ask\`
+- \`[TC-ASK-01]\` Forwards prompt: valid request -> returns reply.
+`,
+    );
+
+    const res = compileWorkspace(dir);
+    assert.equal(res.ok, true, JSON.stringify(res.diagnostics, null, 2));
+    assert.equal(res.diagnostics.length, 0, JSON.stringify(res.diagnostics, null, 2));
+
+    assert.equal(res.graph.modules['app/openai']?.external, true);
+    assert.equal(res.graph.dataStructures['app/openai/chat-request']?.external, true);
+    assert.equal(res.graph.algorithms['app/openai/create-completion']?.external, true);
+    assert.equal(res.graph.algorithms['app/ask']?.external, false);
+
+    // Write fence for external nodes must be empty (strictly read-only)
+    assert.deepStrictEqual(getWriteFence(res.graph, 'app/openai/chat-request'), []);
+    assert.deepStrictEqual(getWriteFence(res.graph, 'app/openai/create-completion'), []);
+    assert.deepStrictEqual(getWriteFence(res.graph, 'app/ask'), ['src/ask.ts', 'tests/ask.test.ts']);
+
+    // Compilation plan must skip external nodes and schedule internal @ask at level 0
+    const plan = computeCompilationPlan(res.graph);
+    assert.equal(plan.hasCycle, false);
+    assert.equal(plan.levels.length, 1);
+    assert.deepStrictEqual(
+      plan.levels[0]?.items.map((i) => i.id),
+      ['app/ask'],
+    );
+
+    // Impact analysis still propagates from external data-structure to internal callers
+    const impact = computeImpact(res.graph, 'app/openai/chat-request');
+    assert.ok(impact?.affectedAlgorithms.includes('app/openai/create-completion'));
+    assert.ok(impact?.affectedAlgorithms.includes('app/ask'));
+    assert.ok(impact?.affectedTestCases.includes('TC-ASK-01'));
+
+    // Overview and slice expose external: true metadata cleanly
+    const overview = getOverview(res.graph, 2);
+    const extOv = overview[0]?.children.find((c) => c.id === 'app/openai');
+    assert.equal(extOv?.external, true);
+    const askSlice = sliceAlgorithmContext(res.graph, 'app/ask');
+    assert.equal(askSlice?.algorithm?.external, false);
+    assert.equal(askSlice?.callees[0]?.external, true);
+    assert.equal(askSlice?.usedDataStructures[0]?.external, true);
+
+    // Incremental lock/status: external nodes do not pollute status as NEW/DRIFTED,
+    // locking an external node directly fails with ERR_EXTERNAL_READONLY,
+    // and editing an external contract cascades UPSTREAM_CHANGED to internal callers!
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    mkdirSync(join(dir, 'tests'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'ask.ts'), 'export async function ask(req: { prompt: string }) { return req.prompt; }\n');
+    writeFileSync(
+      join(dir, 'tests', 'ask.test.ts'),
+      'import assert from "node:assert/strict";\nimport test from "node:test";\ntest("[TC-ASK-01] Forwards prompt", () => { assert.equal(1, 1); });\n',
+    );
+
+    const badLock = lockWorkspace(res.graph, { nodeIds: ['app/openai/create-completion'] });
+    assert.equal(badLock.ok, false);
+    assert.equal(badLock.diagnostics[0]?.code, 'ERR_EXTERNAL_READONLY');
+
+    const lockRes = lockWorkspace(res.graph);
+    assert.equal(lockRes.ok, true, JSON.stringify(lockRes.diagnostics, null, 2));
+    assert.deepStrictEqual(lockRes.lockedNodeIds, ['app/ask']);
+
+    const cleanStatus = computeWorkspaceStatus(res.graph);
+    assert.equal(cleanStatus.clean, true, JSON.stringify(cleanStatus, null, 2));
+    assert.equal(cleanStatus.nodes.length, 1);
+    assert.equal(cleanStatus.nodes[0]?.state, 'CLEAN');
+
+    // Update external ChatRequest contract -> internal @ask becomes UPSTREAM_CHANGED
+    writeFileSync(
+      join(dir, '+openai', '#chat-request.gnd'),
+      `---
+kind: data-structure
+id: app/openai/chat-request
+module: app/openai
+---
+## Description
+External chat completion request payload.
+## Fields
+- \`prompt\` (\`String\`): Prompt text.
+- \`model\` (\`String\`): Target model identifier.
+`,
+    );
+    const updatedRes = compileWorkspace(dir);
+    const dirtyStatus = computeWorkspaceStatus(updatedRes.graph);
+    assert.equal(dirtyStatus.clean, false);
+    assert.equal(dirtyStatus.nodes[0]?.state, 'UPSTREAM_CHANGED');
+    const incSlice = sliceAlgorithmContext(updatedRes.graph, 'app/ask', { incremental: true });
+    assert.ok(
+      incSlice?.incremental?.upstreamDeltas.some(
+        (u) => u.id === 'app/openai/chat-request' && u.summary.some((s) => s.includes('model')),
+      ),
+      JSON.stringify(incSlice?.incremental?.upstreamDeltas, null, 2),
+    );
+    const dirtyPlan = computeCompilationPlan(updatedRes.graph, { dirtyOnly: true });
+    assert.deepStrictEqual(
+      dirtyPlan.levels[0]?.items.map((i) => i.id),
+      ['app/ask'],
+    );
+
+    // Renaming external module preserves "+" directory prefix (+openai -> +anthropic)
+    const renameRes = renameWorkspaceNode(dir, 'app/openai', 'app/anthropic');
+    assert.equal(renameRes.ok, true, JSON.stringify(renameRes.diagnostics, null, 2));
+    assert.ok(renameRes.actions.some((a) => a.kind === 'rename_dir' && a.to === '+anthropic'));
+
+    // External module without "+" directory prefix must trigger ERR_EXTERNAL_NAMING
+    writeFileSync(
+      join(dir, 'bad-ext', 'module.gnd'),
+      `---
+kind: module
+id: app/bad-ext
+target: vendor/bad/
+external: true
+---
+## Responsibility
+Bad external naming.
+## Grounding
+- DataStructures:
+  - \`export\` [Dummy](./#dummy.gnd): Dummy.
+`,
+    );
+    writeFileSync(
+      join(dir, 'bad-ext', '#dummy.gnd'),
+      `---
+kind: data-structure
+id: app/bad-ext/dummy
+module: app/bad-ext
+target: vendor/bad/dummy
+---
+## Description
+Dummy.
+## Fields
+- \`x\` (\`Int\`): x.
+`,
+    );
+    writeFileSync(
+      join(dir, 'arch.gnd'),
+      `---
+kind: module
+id: app
+target: src/
+language: typescript
+depends:
+  - app/anthropic
+---
+## Responsibility
+Application root.
+## Grounding
+- Submodules:
+  - [anthropic](./+anthropic/module.gnd): External SDK contract.
+  - [bad-ext](./bad-ext/module.gnd): Missing + prefix.
+- Algorithms:
+  - \`export\` [ask](./@ask.gnd): Calls external completion API.
+`,
+    );
+
+    const badRes = compileWorkspace(dir);
+    assert.equal(badRes.ok, false);
+    assert.ok(
+      badRes.diagnostics.some((d) => d.code === 'ERR_EXTERNAL_NAMING'),
+      JSON.stringify(badRes.diagnostics, null, 2),
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
