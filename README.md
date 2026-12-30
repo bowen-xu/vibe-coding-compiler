@@ -1,6 +1,6 @@
 # Vibe Coding Compiler (VCC) & GND Language
 
-> **Current Release:** `v0.1.1` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
+> **Current Release:** `v0.1.2` · **GND Language Spec:** `v0.1` · **Node.js:** `>= 20`
 
 **Vibe Coding Compiler (VCC)** is a deterministic compiler toolchain, graph engine, and interactive WebUI for **GND (Grounded Natural Description Language, `.gnd.md`)**—a Markdown-based formal specification language designed to keep human architects firmly in control of LLM-driven development ("vibe coding").
 
@@ -82,14 +82,14 @@ Expected output: current `vccVersion` & `gndSpecVersion`, `"ok": true`, and `OK:
 
 ### Updating Installed Skills
 
-- **Current version**: `v0.1.1` (`gnd-spec v0.1`, Git tag `v0.1.1`).
+- **Current version**: `v0.1.2` (`gnd-spec v0.1`, Git tag `v0.1.2`).
 - **If symlinked**: `cd "$VCC_REPO" && git pull && pnpm install && pnpm build` — all linked skills stay automatically up to date.
-- **If copied**: fetch the latest release tag (e.g., `v0.1.1`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
+- **If copied**: fetch the latest release tag (e.g., `v0.1.2`) from GitHub and replace the three folders (`vcc`, `vcc-build`, `vcc-log`) in your skills directory.
 
 ### Step 4 — How to Invoke the Installed Skills
 
 All skills require **explicit user invocation**:
-- **`/vcc`** (`skills/vcc/SKILL.md`): Author or refine `.gnd.md` specs, navigate architecture via `overview` / `search` / `impact`, run `check`, or launch the WebUI (`serve`).
+- **`/vcc`** (`skills/vcc/SKILL.md`): Author or refine `.gnd.md` specs (with `@`-prefixed algorithm filenames), navigate architecture via `overview` / `search` / `impact`, run `check`, or launch the WebUI (`serve`) — specification-only, never compiling target code unless `/vcc-build` is explicitly invoked.
 - **`/vcc-build`** (`skills/vcc-build/SKILL.md`): Deterministically compile validated `.gnd.md` specs into target source code and 1:1 tests following `check -> plan -> slice + writeFence -> test -> audit`.
 - **`/vcc-log`** (`skills/vcc-log/SKILL.md`): Review the current conversation and append deduplicated VCC/GND improvement findings to [vcc-log.md](vcc-log.md).
 

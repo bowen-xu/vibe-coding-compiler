@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
                                                        
 
                        
@@ -179,9 +180,23 @@ export function checkVccGraph(graph          )               {
     }
   }
 
-  // 2. Algorithm registration & ownership checks
+  // 2. Algorithm filename, registration & ownership checks
   for (const alg of Object.values(graph.algorithms)) {
+    const fileName = posix.basename(alg.relPath.replace(/\\/g, '/'));
     const owner = graph.modules[alg.moduleId];
+
+    if (!fileName.startsWith('@')) {
+      diagnostics.push({
+        code: 'ERR_ALGORITHM_FILENAME',
+        severity: 'error',
+        nodeId: alg.id,
+        file: alg.relPath,
+        line: 1,
+        message: `Algorithm specification file "${fileName}" must start with "@" (expected "@${fileName}").`,
+        hint: `Rename "${alg.relPath}" to prefix its filename with "@" and update references in ${owner?.relPath ?? 'its owning module.gnd.md'} and caller "## Steps".`,
+      });
+    }
+
     if (!owner) {
       diagnostics.push({
         code: 'ERR_UNKNOWN_MODULE',
@@ -196,6 +211,7 @@ export function checkVccGraph(graph          )               {
     }
 
     if (alg.visibility === 'unregistered') {
+      const baseSlug = alg.id.split('/').pop() ?? 'alg';
       diagnostics.push({
         code: 'ERR_ORPHAN_ALGORITHM',
         severity: 'error',
@@ -203,7 +219,7 @@ export function checkVccGraph(graph          )               {
         file: alg.relPath,
         line: 1,
         message: `Algorithm "${alg.id}" is not registered under "## Grounding -> Algorithms" of module "${owner.id}".`,
-        hint: `Add "- \`export\` [${alg.id.split('/').pop()}](...)" or "- \`internal\` ..." in ${owner.relPath}.`,
+        hint: `Add "- \`export\` [${baseSlug}](./@${baseSlug}.gnd.md)" or "- \`internal\` ..." in ${owner.relPath}.`,
       });
     }
   }

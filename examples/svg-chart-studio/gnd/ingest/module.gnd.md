@@ -13,4 +13,4 @@ Parses two-column `label,value` CSV text into clean, finite numeric data points 
 
 ## Grounding
 - Algorithms:
-  - `export` [parse-series](./parse-series.gnd.md): Parses CSV rows into validated `DataPoint[]`.
+  - `export` [parse-series](./@parse-series.gnd.md): Parses CSV rows into validated `DataPoint[]`.

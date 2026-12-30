@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [0.1.2] - 2026-12-31
+
+### Added
+- **Mandatory `@` Prefix for Algorithm Spec Filenames (`ERR_ALGORITHM_FILENAME`)**: `vcc check` now deterministically enforces that every `kind: algorithm` specification file starts with `@` (e.g., `@run-turn.gnd.md`), visually separating executable algorithms from `arch.gnd.md` / `module.gnd.md` while staying safe across Windows, macOS, Linux, Git, shells, and Markdown.
+- **Explicit Compilation Boundary in Spec & Docs**: Documented that `/vcc` specification workflows must never compile or generate target source/test code unless the user explicitly invokes `vcc build` (or `/vcc-build`).
+
+### Changed
+- Renamed all algorithm `.gnd.md` files across the three bundled examples (`markdown-slide-deck`, `svg-chart-studio`, `game-of-life`) to `@<name>.gnd.md` and updated all relative grounding/call links; all three examples pass `vcc audit` and their native test suites with zero diagnostics.
+- Updated `docs/gnd-spec.md`, `README.md`, `package.json`, `src/core/version.ts`, `skills/vcc/scripts/`, and `skills/vcc/references/gnd-spec.md` to `v0.1.2`.
+
+---
+
 ## [0.1.1] - 2026-12-31
 
 ### Added

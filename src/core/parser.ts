@@ -244,7 +244,7 @@ function lowerGrounding(
           file: relPath,
           line,
           message: `Algorithm grounding entry "[${String(item.label ?? '')}](${String(item.link ?? '')})" must specify visibility ("export" or "internal").`,
-          hint: 'Use format: - `export` [name](./alg.gnd.md): description (or `internal`).',
+          hint: 'Use format: - `export` [name](./@alg.gnd.md): description (or `internal`).',
         });
       } else {
         diagnostics.push({
@@ -254,7 +254,7 @@ function lowerGrounding(
           file: relPath,
           line,
           message: `Invalid Algorithm grounding reference: "${String(item.raw ?? '')}".`,
-          hint: 'Use format: - `export` [name](./alg.gnd.md): description (or `internal`).',
+          hint: 'Use format: - `export` [name](./@alg.gnd.md): description (or `internal`).',
         });
       }
     } else {

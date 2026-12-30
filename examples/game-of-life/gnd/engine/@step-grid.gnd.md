@@ -14,7 +14,7 @@ limits:
 
 ## Steps
 1. For every cell `(r, c)` in `grid`:
-   - Call internal algorithm [count-neighbors](./count-neighbors.gnd.md) to get `n`.
+   - Call internal algorithm [count-neighbors](./@count-neighbors.gnd.md) to get `n`.
    - If cell is live -> next cell is live iff `n = 2` or `n = 3`.
    - Else (cell is dead) -> next cell is live iff `n = 3`.
 2. Return the new `Grid` without mutating the input `grid`.

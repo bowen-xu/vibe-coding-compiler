@@ -15,5 +15,5 @@ Evolves a 2D boolean cellular grid one generation at a time under Conway's B3/S2
 
 ## Grounding
 - Algorithms:
-  - `export` [step-grid](./step-grid.gnd.md): Computes the next generation grid immutably.
-  - `internal` [count-neighbors](./count-neighbors.gnd.md): Counts live Moore neighbors around `(row, col)` with toroidal wrap.
+  - `export` [step-grid](./@step-grid.gnd.md): Computes the next generation grid immutably.
+  - `internal` [count-neighbors](./@count-neighbors.gnd.md): Counts live Moore neighbors around `(row, col)` with toroidal wrap.

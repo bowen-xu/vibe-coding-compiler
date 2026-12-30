@@ -13,8 +13,8 @@ limits:
 - Effects: None (pure function).
 
 ## Steps
-1. Call [parse-slides](../parser/parse-slides.gnd.md) to extract `slides`.
-2. Call [get-theme-css](../theme/get-theme-css.gnd.md) to get `css`.
+1. Call [parse-slides](../parser/@parse-slides.gnd.md) to extract `slides`.
+2. Call [get-theme-css](../theme/@get-theme-css.gnd.md) to get `css`.
 3. HTML-escape all titles, subtitles, bullets, and paragraphs (enforcing `[INV-SLIDE-01]`).
 4. Embed slides, CSS, progress bar, Prev/Next buttons, and keyboard navigation (`ArrowRight`/`ArrowLeft`/`Space`) into a single HTML5 document.
 5. Return `{ html, slideCount: slides.length }`.

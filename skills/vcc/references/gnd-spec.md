@@ -4,6 +4,8 @@ This document defines the syntax, static semantics, test contracts, and determin
 
 This specification is designed to be read by both **human architects** and **LLM coding agents**. Coding agents must follow these rules strictly when authoring `.gnd.md` documents and compiling them into target code; non-compliant specifications are rejected by `vcc check` for automated revision.
 
+> **Compilation Boundary**: Specification authoring, validation (`vcc check`), graph querying, and visualization (`vcc serve`) operate strictly on `.gnd.md` files. Coding agents must **only compile or generate target source code and test code when the user explicitly invokes `vcc build` (or `/vcc-build`)**.
+
 ---
 
 ## 1. Core Model: Two First-Class Node Kinds
@@ -41,10 +43,13 @@ GND defines exactly two first-class specification kinds, declared via the `kind`
   - `arch.gnd.md` **must declare the project's default target programming `language`** in frontmatter (e.g., `language: typescript`, `language: python`, `language: go`, `language: rust`).
   - All other `.gnd.md` files (child `module`s and `algorithm`s) **inherit `language` top-down** from `arch.gnd.md` through their ancestor chain, and may optionally declare `language: <override>` in frontmatter to override the target language for a specific submodule subtree or algorithm.
   - Every non-root `module` must be reachable from `arch.gnd.md` via `## Grounding -> Submodules` (no detached orphan modules).
+- **Required Algorithm Filename Prefix (`@<algorithm-name>.gnd.md`)**:
+  - Every `algorithm` (`kind: algorithm`) specification file **must have a filename starting with `@`** (e.g., `@run-turn.gnd.md`, `@dispatch-tools.gnd.md`).
+  - `vcc check` enforces this rule deterministically via `ERR_ALGORITHM_FILENAME`. Using `@` visually distinguishes executable algorithms from `arch.gnd.md` / `module.gnd.md`, groups algorithms cleanly at the top of each module directory, and remains valid across Windows, macOS, Linux, Git, shells, and Markdown.
 - **Recommended isomorphic layout**: Directory nesting mirrors the `module` hierarchy:
   - The root architecture lives at `arch.gnd.md`.
   - Each child `module` lives in its own directory with `module.gnd.md` as its specification file.
-  - Algorithms owned by a module live in the same directory as `<algorithm-name>.gnd.md`.
+  - Algorithms owned by a module live in the same directory as `@<algorithm-name>.gnd.md`.
   - Child modules live in subdirectories (`<submodule-name>/module.gnd.md`).
 - **Semantic anchors**: Tools treat Frontmatter `id`, `module`, and standard Markdown relative links as the authoritative semantic graph.
 
@@ -110,8 +115,8 @@ Drives the core agentic scheduling loop, streaming event dispatch, and tool orch
 - Submodules:
   - [context](./context/module.gnd.md): Token budget accounting and history compaction.
 - Algorithms:
-  - `export` [run-turn](./run-turn.gnd.md): Executes the main model-sampling and tool-feedback turn loop.
-  - `internal` [dispatch-tools](./dispatch-tools.gnd.md): Validates, authorizes, and executes tool call batches.
+  - `export` [run-turn](./@run-turn.gnd.md): Executes the main model-sampling and tool-feedback turn loop.
+  - `internal` [dispatch-tools](./@dispatch-tools.gnd.md): Validates, authorizes, and executes tool call batches.
 
 ## TestSuites
 
@@ -144,7 +149,7 @@ limits:                       # Optional. Triggers split guidance when exceeded.
 | --- | --- | --- |
 | `## Signature` | Yes | Declares `Input`, `Output`, and `Effects` (observable side effects). |
 | `## Invariants` | No | Local invariants and edge-case rules (`[INV-xxx]`), combined with all inherited ancestor module invariants. |
-| `## Steps` | Yes | Organizes executable operations (sequence, branching, loops, concurrency/cancellation, error handling, rollback). **Nested calls to other algorithms must use standard Markdown relative links `[name](./path.gnd.md)`** so the compiler builds an exact call graph. |
+| `## Steps` | Yes | Organizes executable operations (sequence, branching, loops, concurrency/cancellation, error handling, rollback). **Nested calls to other algorithms must use standard Markdown relative links `[name](./@path.gnd.md)`** so the compiler builds an exact call graph. |
 | `## TestSuites` | **Yes** | Declares mandatory test suites and 1:1 test cases verifying this algorithm. |
 
 ### 4.3 Language-Agnostic Pseudo-Code & Abstract Types
@@ -160,7 +165,7 @@ GND is an **upper-level, target-language-agnostic specification language**. Whil
 - **Extension-Free Logical `target` Paths**:
   - Algorithms may omit the file extension in `target` (e.g., `target: src/chart/render-svg-chart`); VCC derives the physical target path from the effective `language` (`typescript` -> `.ts`, `javascript` -> `.js`, `python` -> snake_case `.py`, `go` -> snake_case `.go`, `rust` -> snake_case `.rs`). Explicit file extensions are also supported when needed.
 
-### 4.4 Example `algorithm` (`core/run-turn.gnd.md`)
+### 4.4 Example `algorithm` (`core/@run-turn.gnd.md`)
 
 ```markdown
 ---
@@ -186,12 +191,12 @@ limits:
 2. Loop until a terminal `TurnResult` is returned:
    - If `cancelSignal` is aborted -> emit `turn_canceled` and return `canceled`.
    - If `step >= maxSteps` -> emit `turn_failed(BUDGET_EXCEEDED)` and return `failed`.
-   - Increment `step` and call [context/prepare-window](./context/prepare-window.gnd.md) to build a budget-compliant `window`.
+   - Increment `step` and call [context/prepare-window](./context/@prepare-window.gnd.md) to build a budget-compliant `window`.
    - Stream chunks from `provider.stream(window, cancelSignal)`:
      - Forward text and reasoning deltas as events in real time.
      - Append tool invocation requests to `pendingCalls`.
    - If `pendingCalls` is empty -> append assistant message to `state`, emit `turn_completed`, and return `completed`.
-   - Else -> call internal algorithm [dispatch-tools](./dispatch-tools.gnd.md), append results to `state` in original call order, and continue the loop.
+   - Else -> call internal algorithm [dispatch-tools](./@dispatch-tools.gnd.md), append results to `state` in original call order, and continue the loop.
 
 ## TestSuites
 

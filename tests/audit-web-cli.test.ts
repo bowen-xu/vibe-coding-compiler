@@ -59,11 +59,11 @@ target: src/a/
 A.
 ## Grounding
 - Algorithms:
-  - \`export\` [a1](./a1.gnd.md): A1.
+  - \`export\` [a1](./@a1.gnd.md): A1.
 `,
     );
     writeFileSync(
-      join(dir, 'gnd', 'a', 'a1.gnd.md'),
+      join(dir, 'gnd', 'a', '@a1.gnd.md'),
       `---
 kind: algorithm
 id: mod/a/a1
@@ -95,11 +95,11 @@ target: src/b/
 B.
 ## Grounding
 - Algorithms:
-  - \`export\` [b1](./b1.gnd.md): B1.
+  - \`export\` [b1](./@b1.gnd.md): B1.
 `,
     );
     writeFileSync(
-      join(dir, 'gnd', 'b', 'b1.gnd.md'),
+      join(dir, 'gnd', 'b', '@b1.gnd.md'),
       `---
 kind: algorithm
 id: mod/b/b1

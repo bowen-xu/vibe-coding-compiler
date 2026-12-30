@@ -107,12 +107,12 @@ depends:
 Module A.
 ## Grounding
 - Algorithms:
-  - \`export\` [a1](./a1.gnd.md): Calls private alg in B.
+  - \`export\` [a1](./@a1.gnd.md): Calls private alg in B.
 `,
     );
 
     writeFileSync(
-      join(dir, 'a', 'a1.gnd.md'),
+      join(dir, 'a', '@a1.gnd.md'),
       `---
 kind: algorithm
 id: mod/a/a1
@@ -123,7 +123,7 @@ target: src/a/a1.ts
 - Input: x
 - Output: y
 ## Steps
-1. Call [b-secret](../b/secret.gnd.md).
+1. Call [b-secret](../b/@secret.gnd.md).
 ## TestSuites
 ### Suite: \`s\` -> \`tests/a1.test.ts\`
 - \`[TC-A1]\` Test: x -> y
@@ -143,12 +143,12 @@ depends:
 Module B.
 ## Grounding
 - Algorithms:
-  - \`internal\` [secret](./secret.gnd.md): Private helper.
+  - \`internal\` [secret](./@secret.gnd.md): Private helper.
 `,
     );
 
     writeFileSync(
-      join(dir, 'b', 'secret.gnd.md'),
+      join(dir, 'b', '@secret.gnd.md'),
       `---
 kind: algorithm
 id: mod/b/secret
@@ -168,7 +168,7 @@ target: src/b/secret.ts
 
     // Orphan algorithm not registered in mod/b
     writeFileSync(
-      join(dir, 'b', 'orphan.gnd.md'),
+      join(dir, 'b', '@orphan.gnd.md'),
       `---
 kind: algorithm
 id: mod/b/orphan
@@ -216,11 +216,11 @@ target: src/ts/
 TS module.
 ## Grounding
 - Algorithms:
-  - \`export\` [a](./a.gnd.md): Default inherited language.
+  - \`export\` [a](./@a.gnd.md): Default inherited language.
 `,
     );
     writeFileSync(
-      join(dir, 'ts-sub', 'a.gnd.md'),
+      join(dir, 'ts-sub', '@a.gnd.md'),
       `---
 kind: algorithm
 id: proj/ts-sub/a
@@ -290,12 +290,12 @@ language: python
 Python ML submodule.
 ## Grounding
 - Algorithms:
-  - \`export\` [infer](./infer.gnd.md): Inherits python.
-  - \`export\` [fast-kernel](./fast-kernel.gnd.md): Overrides to rust.
+  - \`export\` [infer](./@infer.gnd.md): Inherits python.
+  - \`export\` [fast-kernel](./@fast-kernel.gnd.md): Overrides to rust.
 `,
     );
     writeFileSync(
-      join(dir, 'py-sub', 'infer.gnd.md'),
+      join(dir, 'py-sub', '@infer.gnd.md'),
       `---
 kind: algorithm
 id: proj/py-sub/infer
@@ -313,7 +313,7 @@ target: src/py/infer.py
 `,
     );
     writeFileSync(
-      join(dir, 'py-sub', 'fast-kernel.gnd.md'),
+      join(dir, 'py-sub', '@fast-kernel.gnd.md'),
       `---
 kind: algorithm
 id: proj/py-sub/fast-kernel
@@ -377,11 +377,11 @@ Root.
 - Submodules:
   - [py](./py/module.gnd.md): Python submodule.
 - Algorithms:
-  - \`export\` [clean-run](./clean-run.gnd.md): Pure pseudo-code algorithm.
+  - \`export\` [clean-run](./@clean-run.gnd.md): Pure pseudo-code algorithm.
 `,
     );
     writeFileSync(
-      join(dir, 'clean-run.gnd.md'),
+      join(dir, '@clean-run.gnd.md'),
       `---
 kind: algorithm
 id: demo/clean-run
@@ -412,11 +412,11 @@ Python stats.
 - \`export\` \`BadType\`: \`dict[str, float]\` and \`boolean[][]\`.
 ## Grounding
 - Algorithms:
-  - \`export\` [leaky-fn](./leaky-fn.gnd.md): Leaks target APIs.
+  - \`export\` [leaky-fn](./@leaky-fn.gnd.md): Leaks target APIs.
 `,
     );
     writeFileSync(
-      join(dir, 'py', 'leaky-fn.gnd.md'),
+      join(dir, 'py', '@leaky-fn.gnd.md'),
       `---
 kind: algorithm
 id: demo/py/leaky-fn
@@ -446,6 +446,73 @@ target: src/py/leaky-fn
 
     const leakyWarnings = res.diagnostics.filter((d) => d.code === 'WARN_LANGUAGE_LEAKAGE');
     assert.ok(leakyWarnings.length >= 4, `expected leakage warnings, got ${JSON.stringify(leakyWarnings)}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('enforces "@" filename prefix on all algorithm specification files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vcc-alg-prefix-'));
+  try {
+    writeFileSync(
+      join(dir, 'arch.gnd.md'),
+      `---
+kind: module
+id: demo
+target: src/
+language: typescript
+---
+## Responsibility
+Root.
+## Grounding
+- Algorithms:
+  - \`export\` [bad-name](./bad-name.gnd.md): Missing @ prefix.
+  - \`export\` [good-name](./@good-name.gnd.md): Valid @ prefix.
+`,
+    );
+    writeFileSync(
+      join(dir, 'bad-name.gnd.md'),
+      `---
+kind: algorithm
+id: demo/bad-name
+module: demo
+target: src/bad-name
+---
+## Signature
+- Input: \`x: Int\`
+- Output: \`Int\`
+## Steps
+1. Return \`x\`.
+## TestSuites
+### Suite: \`basic\` -> \`tests/bad-name.test.ts\`
+- \`[TC-BAD-01]\` Returns x: x -> x
+`,
+    );
+    writeFileSync(
+      join(dir, '@good-name.gnd.md'),
+      `---
+kind: algorithm
+id: demo/good-name
+module: demo
+target: src/good-name
+---
+## Signature
+- Input: \`x: Int\`
+- Output: \`Int\`
+## Steps
+1. Return \`x\`.
+## TestSuites
+### Suite: \`basic\` -> \`tests/good-name.test.ts\`
+- \`[TC-GOOD-01]\` Returns x: x -> x
+`,
+    );
+
+    const res = compileWorkspace(dir);
+    assert.equal(res.ok, false);
+    const filenameErrors = res.diagnostics.filter((d) => d.code === 'ERR_ALGORITHM_FILENAME');
+    assert.equal(filenameErrors.length, 1);
+    assert.equal(filenameErrors[0]?.nodeId, 'demo/bad-name');
+    assert.ok(filenameErrors[0]?.message.includes('@bad-name.gnd.md'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
